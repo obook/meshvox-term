@@ -185,7 +185,9 @@ fn my_messages_are_right_aligned() {
         // My text ends against the right border, the other's does not; my time stays on the left.
         let at_right = |text: &str| s.lines().find(|l| l.trim_end_matches(['│', '|']).ends_with(text));
         let mine = at_right("hello").unwrap_or_else(|| panic!("{s}"));
-        assert!(mine.contains("│01:00 ") || mine.contains("│[01:00] "), "{s}");
+        // The time depends on the machine's time zone.
+        let time = hhmm(0);
+        assert!(mine.contains(&format!("│{time} ")) || mine.contains(&format!("│[{time}] ")), "{s}");
         assert!(at_right("bonjour").is_none(), "{s}");
     }
 }
