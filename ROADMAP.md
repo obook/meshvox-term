@@ -80,6 +80,40 @@ from what the radio advertises over Bluetooth. Design:
 - [x] Renamed again to meshvox-term, a sibling of the MeshVox Android app:
   LoRa is a Semtech trademark. The loraterm folders move on the first start
 
+## MQTT observer (MeshCore)
+
+Publish the packets the radio hears to an MQTT broker, like the community
+observers (`meshcoretomqtt`, `meshcore-packet-capture`), so the node shows on
+the LetsMesh or MeshMapper maps. The radio observes only while the app is
+connected. Sources: the presets of
+[Cisien/meshcoretomqtt](https://github.com/Cisien/meshcoretomqtt) and
+[wiki.meshmapper.net](https://wiki.meshmapper.net/mqtt-main).
+
+- [ ] Check that the companion gives the raw packets with RSSI and SNR (the
+  repeat count of my channel messages already reads them)
+- [ ] Check that the radio can sign the broker token, as it signs the
+  map.meshcore.io digest (`meshcoretomqtt` reads the private key with
+  `get prv.key`, a repeater console command: not checked on a companion)
+- [ ] MQTT client over WebSocket and TLS (`rumqttc` or similar: a new
+  dependency)
+- [ ] Messages in the `meshcoretomqtt` format, on the topics
+  `meshcore/{IATA}/{PUBLIC_KEY}/packets` and `.../status` (status as the
+  last will: online or offline)
+- [ ] Settings in `src/config.rs`: broker, IATA code (3 letters, nearest
+  airport, e.g. `CDG`), on or off; off by default, since the public channel
+  and the node metadata become visible on the Internet
+- [ ] Brokers, all with QoS 0, retain, keepalive 60 s:
+  - LetsMesh EU: `mqtt-eu-v1.letsmesh.net:443`, WebSocket (path `/ws`, to
+    confirm), TLS with certificate check, token auth
+  - MeshMapper: `mqtt.meshmapper.net:443`, same settings
+  - Self-hosted Mosquitto: TCP 1883 (or TLS 8883), user and password
+- [ ] Token auth: user `v1_` and the public key (64 uppercase hex digits);
+  password a JWT signed in Ed25519 with the node key, audience the broker
+  host, valid 1 hour, renewed before it expires (claim name `aud` or
+  `audience`: to confirm)
+- [ ] Test on a local broker with `mosquitto_sub -t 'meshcore/#' -v`, then
+  find the node on the LetsMesh map
+
 ## Documentation and release
 
 - [x] README: build, pairing, usage, keys
