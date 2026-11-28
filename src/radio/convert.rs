@@ -263,7 +263,7 @@ pub fn group_text(payload: &[u8], secret: &[u8; 16]) -> Option<(u32, String)> {
     // ECB is what the firmware uses.
     let cipher = Aes128::new(GenericArray::from_slice(secret));
     let mut plain = blocks.to_vec();
-    for block in plain.chunks_exact_mut(16) {
+    for block in plain.as_chunks_mut::<16>().0 {
         cipher.decrypt_block(GenericArray::from_mut_slice(block));
     }
     let ts = u32::from_le_bytes(plain[..4].try_into().ok()?);

@@ -90,7 +90,7 @@ fn group_packet(secret: &[u8; 16], ts: u32, text: &str) -> Vec<u8> {
     plain.extend_from_slice(text.as_bytes());
     plain.resize(plain.len().div_ceil(16) * 16, 0);
     let cipher = aes::Aes128::new(GenericArray::from_slice(secret));
-    for block in plain.chunks_exact_mut(16) {
+    for block in plain.as_chunks_mut::<16>().0 {
         cipher.encrypt_block(GenericArray::from_mut_slice(block));
     }
     let mut packet = vec![Sha256::digest(secret)[0], 0xAA, 0xBB];
