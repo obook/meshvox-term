@@ -44,6 +44,11 @@ fn normal(app: &App) -> String {
     screen_with(app, Theme::Normal)
 }
 
+/// A thread message: its header line (time and sender), the text on the line below.
+fn below(s: &str, head: &str, body: &str) -> bool {
+    s.lines().collect::<Vec<_>>().windows(2).any(|w| w[0].contains(head) && w[1].contains(body))
+}
+
 fn nodes(n: usize) -> Vec<Node> {
     (0..n)
         .map(|i| Node {
@@ -124,7 +129,7 @@ fn thread_shows_ack_state() {
 #[test]
 fn lines_look_like_irc() {
     let s = screen(&App::new("x", vec![public("hi")]));
-    assert!(s.contains("<Bob> hi"), "{s}");
+    assert!(below(&s, "] <Bob>", "> hi"), "{s}");
 }
 
 #[test]
@@ -135,7 +140,7 @@ fn my_messages_carry_my_node_name() {
     app.apply(FromRadio::Record(Record::Msg(sent("hello"))));
     app.tab = Tab::Chats;
     app.chat = "a4cb8fcbd941".into();
-    assert!(screen(&app).contains("<bbok> hello"));
+    assert!(below(&screen(&app), "<bbok>", "hello"));
 }
 
 #[test]
@@ -151,15 +156,15 @@ fn older_messages_are_reachable_by_scrolling() {
         (1..=40).map(|i| public(&format!("msg{i:02}"))).collect(),
     );
     let s = screen(&app);
-    assert!(s.contains("<Bob> msg40") && !s.contains("msg01"), "{s}");
-    for _ in 0..4 {
+    assert!(below(&s, "<Bob>", "msg40") && !s.contains("msg01"), "{s}");
+    for _ in 0..12 {
         app.key(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
     }
     assert!(screen(&app).contains("msg01"));
-    for _ in 0..4 {
+    for _ in 0..12 {
         app.key(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
     }
-    assert!(screen(&app).contains("<Bob> msg40"));
+    assert!(below(&screen(&app), "<Bob>", "msg40"));
 }
 
 #[test]
@@ -167,9 +172,9 @@ fn a_sender_name_has_the_color_of_its_map_marker() {
     let app = App::new("x", vec![]);
     let from = |from: &str, outgoing: bool| Msg { from: from.into(), outgoing, ack: None, ..sent("hi") };
     let name_fg = |msg: &Msg, theme| {
-        let line = conversation::thread_line(&app, msg, "bbok", 80, theme);
+        let [head, _] = conversation::thread_line(&app, msg, "bbok", 80, theme);
         let name = if msg.outgoing { "bbok" } else { msg.from.as_str() };
-        line.spans.iter().find(|s| s.content.contains(name)).and_then(|s| s.style.fg)
+        head.spans.iter().find(|s| s.content.contains(name)).and_then(|s| s.style.fg)
     };
     // The tiles test pins name_color("Alice") to this RGB.
     assert_eq!(name_fg(&from("Alice", false), Theme::Normal), Some(Color::Rgb(51, 204, 110)));
@@ -182,13 +187,14 @@ fn my_messages_are_right_aligned() {
     let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, ..sent("hello") })]);
     app.chat = "public".into();
     for s in [normal(&app), screen(&app)] {
-        // My text ends against the right border, the other's does not; my time stays on the left.
+        // My name and text end against the right border, the other's do not; my time stays on the left.
         let at_right = |text: &str| s.lines().find(|l| l.trim_end_matches(['│', '|']).ends_with(text));
-        let mine = at_right("hello").unwrap_or_else(|| panic!("{s}"));
+        assert!(at_right("hello").is_some(), "{s}");
+        let mine = at_right(" me").or(at_right("<me>")).unwrap_or_else(|| panic!("{s}"));
         // The time depends on the machine's time zone.
         let time = hhmm(0);
         assert!(mine.contains(&format!("│{time} ")) || mine.contains(&format!("│[{time}] ")), "{s}");
-        assert!(at_right("bonjour").is_none(), "{s}");
+        assert!(at_right("bonjour").is_none() && at_right("Bob").is_none() && at_right("<Bob>").is_none(), "{s}");
     }
 }
 
@@ -513,7 +519,7 @@ fn normal_thread_and_prompt() {
     app.chat = "a4cb8fcbd941".into();
     let s = normal(&app);
     assert!(
-        s.contains("me  hello  \u{2713}")
+        below(&s, " me", "hello  \u{2713}")
             && s.contains("> ")
             && !s.contains("root@mesh"),
         "{s}"
@@ -728,7 +734,7 @@ fn console_message_text_is_safe() {
         ack: None,
     });
     let s = console(App::new("x", vec![msg]), Theme::Hacker);
-    assert!(s.contains("<Bob ?> hi ?"), "{s}");
+    assert!(below(&s, "<Bob ?>", "hi ?"), "{s}");
     let mut app = App::new("x", vec![]);
     let cat = Node {
         prefix: "01".into(),

@@ -525,7 +525,7 @@ fn scroll_is_bounded_by_the_thread() {
     for _ in 0..100 {
         press(&mut app, KeyCode::PageUp);
     }
-    assert!(app.scroll <= 4);
+    assert!(app.scroll <= 5);
 }
 
 #[test]

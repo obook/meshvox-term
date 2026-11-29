@@ -122,11 +122,11 @@ impl App {
         }
     }
 
-    /// Bound assumes a message takes at most 4 rows (120 bytes, 40+ columns); the drawing
-    /// clamps the real offset anyway.
+    /// Bound assumes a message takes at most 5 rows (a header, then 120 bytes on 40+ columns);
+    /// the drawing clamps the real offset anyway.
     fn scroll_thread(&mut self, code: KeyCode) {
         self.scroll = if code == KeyCode::PageUp {
-            (self.scroll + SCROLL_STEP).min(self.thread().len() * 4)
+            (self.scroll + SCROLL_STEP).min(self.thread().len() * 5)
         } else {
             self.scroll.saturating_sub(SCROLL_STEP)
         };

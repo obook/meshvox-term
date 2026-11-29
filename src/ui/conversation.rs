@@ -29,35 +29,40 @@ fn sender_color(name: &str) -> Color {
     Color::Rgb(r, g, b)
 }
 
-/// One message of the thread: time, sender and text, plus how far a message I sent went:
-/// one tick when sent, two when received or repeated (with the count), as in MeshVox.
+/// One message of the thread on two lines: time and sender, then the text with how far a
+/// message I sent went: one tick when sent, two when received or repeated (with the count),
+/// as in MeshVox.
 pub(super) fn thread_line<'a>(
     app: &App,
     msg: &'a Msg,
     me: &str,
     width: usize,
     theme: Theme,
-) -> Line<'a> {
+) -> [Line<'a>; 2] {
     let time = hhmm(msg.ts);
     let from = if msg.outgoing { me } else { &msg.from };
     let from = ascii_safe(from, app.ascii);
     let body = ascii_safe(&msg.text, app.ascii).into_owned();
-    let mut line = match theme {
-        Theme::Normal => Line::from(vec![
-            Span::styled(format!("{time} "), faint(theme)),
-            Span::styled(
-                format!("{from}  "),
-                Style::new()
-                    .fg(if msg.outgoing { CYAN } else { sender_color(&msg.from) })
-                    .add_modifier(Modifier::BOLD),
-            ),
-            Span::raw(body),
-        ]),
-        Theme::Hacker => Line::from(vec![
-            Span::styled(format!("[{time}] "), faint(theme)),
-            Span::styled(format!("<{from}> "), strong(theme)),
-            Span::styled(body, text(theme)),
-        ]),
+    let (mut head, mut line) = match theme {
+        Theme::Normal => (
+            Line::from(vec![
+                Span::styled(format!("{time} "), faint(theme)),
+                Span::styled(
+                    from.into_owned(),
+                    Style::new()
+                        .fg(if msg.outgoing { CYAN } else { sender_color(&msg.from) })
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ]),
+            Line::from(vec![Span::styled("> ", faint(theme)), Span::raw(body)]),
+        ),
+        Theme::Hacker => (
+            Line::from(vec![
+                Span::styled(format!("[{time}] "), faint(theme)),
+                Span::styled(format!("<{from}>"), strong(theme)),
+            ]),
+            Line::from(vec![Span::styled("> ", faint(theme)), Span::styled(body, text(theme))]),
+        ),
     };
     if let Some(status) = app.status(msg) {
         let tick = if app.ascii { "v" } else { "\u{2713}" };
@@ -74,19 +79,17 @@ pub(super) fn thread_line<'a>(
             (Theme::Normal, _) => Style::new().fg(CYAN).add_modifier(Modifier::BOLD),
             (Theme::Hacker, _) => strong(theme),
         };
-        // After the text, the whole line being right-aligned.
         line.push_span(Span::raw("  "));
         line.push_span(Span::styled(tag, style));
     }
-    // Mine on the right, as in a phone's messaging app, its time (the first span) kept on
-    // the left; the whole line on the right when it wraps.
+    // Mine on the right, as in a phone's messaging app, the time (the first span) kept on
+    // the left.
     if msg.outgoing {
-        match width.checked_sub(line.width()) {
-            Some(pad) => line.spans.insert(1, Span::raw(" ".repeat(pad))),
-            None => line = line.right_aligned(),
-        }
+        let pad = width.saturating_sub(head.width());
+        head.spans.insert(1, Span::raw(" ".repeat(pad)));
+        line = line.right_aligned();
     }
-    line
+    [head, line]
 }
 
 /// The open conversation (anchored at its latest message) and the input line.
@@ -113,7 +116,7 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
     let lines: Vec<Line> = app
         .thread()
         .into_iter()
-        .map(|m| thread_line(app, m, &me, width, theme))
+        .flat_map(|m| thread_line(app, m, &me, width, theme))
         .collect();
     let thread = Paragraph::new(lines)
         .style(text(theme))
