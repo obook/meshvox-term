@@ -29,13 +29,21 @@ one step at a time.
   conversation list apart from the contact list
 - [x] Online nodes (heard in the last hour) in bold, as in MeshVox
 - [ ] Chats: filters (all, unread, channels, direct) and search
-- [ ] Private and hashtag channels: list, join, create, rename, share
+- [ ] Private and hashtag channels: list, join, create, rename, share as
+  `meshcore://channel/add?...` links; a hashtag channel's key comes from
+  its name
 - [x] Contacts: filters (contacts, favorites, repeaters, all) and online
   counts; favorites read from the radio
 - [ ] Contacts: set or clear a favorite (needs reading one contact by key
-  before writing it back), sorting; add, remove, share, reset path, export
-- [ ] Path tools: trace path and path discovery
-- [ ] Repeater: login, status and telemetry
+  before writing it back), sorting; add, remove, share, reset path, set a
+  route by hand, export and import as `meshcore://` links
+- [ ] Contacts: nodes heard in an advert but not added, listed apart and
+  added with one key; auto-add settings (all, by type, by hop count,
+  overwrite the oldest non-favorite when the list is full)
+- [ ] Path tools: trace path out and back with the SNR of each hop, path
+  discovery
+- [ ] Repeater: guest and admin login, status, telemetry, remote console,
+  neighbor list, owner info
 - [ ] Device: name, position, TX power, GPS, region, radio settings,
   advert, with confirmation
 - [ ] Export and import of the configuration (MeshVox JSON file)
@@ -113,6 +121,33 @@ connected. Sources: the presets of
   `audience`: to confirm)
 - [ ] Test on a local broker with `mosquitto_sub -t 'meshcore/#' -v`, then
   find the node on the LetsMesh map
+
+## From meshcore-rust-client
+
+Ideas from
+[sblandford/meshcore-rust-client](https://github.com/sblandford/meshcore-rust-client)
+v0.3.3, read on 2026-11-29: a desktop client (egui) for MeshCore only, on
+Linux, Windows and macOS, with its own protocol code. It is GPL-3.0-only
+like this project, so code can move between the two with credit. The
+channel, contact, path and repeater items above follow it too.
+
+- [ ] Direct messages sent again when no ACK comes: up to 3 attempts, 12 s
+  apart, the path reset before the last one so it floods (their
+  `src/app.rs:818-834`); a failed message can be sent again by hand
+- [ ] Room servers: login, the posts under their author's name, post
+- [ ] Device: tuning (receive delay, airtime factor), private key export
+  and import, BLE PIN, factory reset with confirmation
+- [ ] Block a sender: contacts by key, channel and room senders by name;
+  blocked messages dropped on arrival
+- [ ] Highlight the messages that mention me (`@[my name]`)
+- [ ] A radio simulator on a pseudo-terminal for the serial tests (their
+  `tools/radio_sim.py`)
+- [ ] Compare their `src/proto.rs` with meshcore-rs: commands meshcore-rs
+  may lack, such as custom variables, CLI command 66, default flood scope
+  (not checked)
+- [ ] Read their D-Bus client to BlueZ (`src/link/dbus.rs`, no btleplug):
+  a way out of `vendor/` if meshcore-rs keeps its Bluetooth bugs (not
+  checked)
 
 ## Documentation and release
 
