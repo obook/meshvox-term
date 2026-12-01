@@ -11,6 +11,10 @@
 mod convert;
 mod meshtastic;
 mod link;
+#[cfg(target_os = "linux")]
+mod pair;
+#[cfg(not(target_os = "linux"))]
+#[path = "pair_system.rs"]
 mod pair;
 mod ping;
 mod session;
@@ -144,6 +148,7 @@ pub enum Pairing {
     /// Looking for the radio, or waiting for its answer.
     Running,
     /// BlueZ asks for the PIN the radio named here shows on its screen.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     Pin(String),
     /// Paired with this radio, at this Unix time.
     Paired(String, i64),

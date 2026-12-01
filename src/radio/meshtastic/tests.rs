@@ -357,8 +357,10 @@ fn a_write_failure_does_not_drop_the_rest_of_the_batch() {
         incoming(Incoming::Packet(text_packet(9, "a"))),
         incoming(Incoming::Packet(text_packet(9, "b"))),
     ];
-    let unwritable = std::path::Path::new("/nonexistent-dir/history.jsonl");
-    let result = live.take_all(batch, unwritable, &tx);
+    // Under a plain file: no system can create that folder.
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let unwritable = file.path().join("history.jsonl");
+    let result = live.take_all(batch, &unwritable, &tx);
     assert!(result.unwrap_err().is::<HistoryWriteFailed>());
     let shown = rx
         .try_iter()

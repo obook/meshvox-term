@@ -214,13 +214,21 @@ pub(super) fn refusal(port: &str, error: &str) -> String {
 }
 
 /// The name of the group that owns the file `port`.
+#[cfg(unix)]
 fn port_group(port: &str) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let gid = std::fs::metadata(port).ok()?.gid();
     group_name(&std::fs::read_to_string("/etc/group").ok()?, gid)
 }
 
+/// No file groups outside Unix.
+#[cfg(not(unix))]
+fn port_group(_port: &str) -> Option<String> {
+    None
+}
+
 /// The name of the group `gid` in `etc_group`, the text of /etc/group.
+#[cfg(any(unix, test))]
 pub(super) fn group_name(etc_group: &str, gid: u32) -> Option<String> {
     etc_group.lines().find_map(|line| {
         let mut fields = line.split(':');

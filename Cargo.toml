@@ -10,8 +10,6 @@ description = "Terminal client for MeshCore companion and Meshtastic radios"
 anyhow = "1"
 # Same version as meshcore-rs: one btleplug, one BLE manager for both firmwares.
 btleplug = "0.12"
-# BlueZ pairing with the PIN the radio shows: an agent, which btleplug lacks.
-bluer = { version = "0.17", features = ["bluetoothd"] }
 # Local time of messages.
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 clap = { version = "4", features = ["derive"] }
@@ -43,6 +41,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 ureq = "3"
 # Bluetooth service UUIDs, to tell the firmwares apart during the scan.
 uuid = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# BlueZ pairing with the PIN the radio shows: an agent, which btleplug lacks. Elsewhere the
+# system's Bluetooth settings ask for the PIN.
+bluer = { version = "0.17", features = ["bluetoothd"] }
 
 [dev-dependencies]
 tempfile = "3"
