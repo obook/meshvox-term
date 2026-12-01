@@ -60,7 +60,8 @@ tempfile = "3"
 # scan stopped before a new one, and ble_disconnect() (disconnect() leaves the link up);
 # in src/reader.rs, the custom variables read in the firmware's "name:value,..." form, and
 # an exported contact given as a meshcore:// link of its bytes (it was read as text);
-# in src/parsing.rs, the path hash mode read from the device info.
+# in src/parsing.rs, the path hash mode read from the device info; in
+# src/meshcore/serial.rs, DTR raised once the port opens (Windows leaves it down).
 [patch.crates-io]
 meshcore-rs = { path = "vendor/meshcore-rs" }
 
