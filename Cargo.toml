@@ -66,8 +66,12 @@ tempfile = "3"
 # against the advert alone), find_peripheral() takes a DeviceUpdated event too (Windows
 # sends DeviceDiscovered once per process), and the GATT discovery is given 20 s (btleplug
 # 0.12 on Windows can wait forever on a cached query).
+#
+# btleplug 0.12.0 patched in src/winrtble/ble/device.rs: the cached GATT queries Windows
+# falls back to get the same 5 s as the uncached ones (one never answered for the M11).
 [patch.crates-io]
 meshcore-rs = { path = "vendor/meshcore-rs" }
+btleplug = { path = "vendor/btleplug" }
 
 # cargo run stays usable: the map's PNG encoding and image work are 50 times slower
 # unoptimized, and froze the app at each zoom.
