@@ -119,8 +119,9 @@ firmware. Meshtastic over USB is not supported.
 
 Without `--device` or `--serial`, the program asks each port of
 `/dev/serial/by-id` whether a MeshCore radio answers, within 2 seconds,
-and falls back to the Bluetooth scan when none does; it looks at the ports
-again before each Bluetooth attempt, so a radio plugged in later is found.
+and falls back to the Bluetooth scan when none does. It checks the list of
+ports each second during the Bluetooth search: a radio plugged in later
+stops that search and is asked 2 seconds after its port shows up.
 A port that opens but stays silent (another device) is not asked again
 while it stays plugged in. A port the user cannot open is named in the
 banner, with the group to join.

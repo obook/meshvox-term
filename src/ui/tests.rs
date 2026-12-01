@@ -102,9 +102,21 @@ fn banner_shows_connected() {
 fn banner_shows_searching() {
     let s = screen(&App::new("MeshCore-bbok", vec![]));
     assert!(
-        s.contains(">> SCANNING FOR MeshCore-bbok") && s.contains("IS A PHONE CONNECTED TO IT?"),
+        s.contains(">> CONNECTING TO MeshCore-bbok OVER BLUETOOTH") && s.contains("IS A PHONE CONNECTED TO IT?"),
         "{s}"
     );
+}
+
+#[test]
+fn banner_tells_each_step_of_the_search() {
+    let mut app = App::new(crate::radio::ANY_RADIO, vec![]);
+    assert!(normal(&app).contains("Searching for a radio: USB, then Bluetooth"));
+    app.link = Link::Searching("/dev/ttyACM0".into());
+    assert!(normal(&app).contains("Opening /dev/ttyACM0 (USB)"));
+    app.link = Link::Waiting(std::time::Instant::now() + std::time::Duration::from_millis(4500));
+    let s = normal(&app);
+    assert!(s.contains("No radio reached (is a phone connected to it?) - next try in 5 s"), "{s}");
+    assert!(screen(&app).contains(":: RETRY IN 5 S"));
 }
 
 #[test]
@@ -500,7 +512,7 @@ fn card_helpers() {
 fn normal_banner_is_plain_english() {
     let mut app = App::new("MeshCore-bbok", vec![]);
     let s = normal(&app);
-    let spins = ['|', '/', '-', '\\'].iter().any(|c| s.contains(&format!("Searching for MeshCore-bbok {c} (is a phone")));
+    let spins = ['|', '/', '-', '\\'].iter().any(|c| s.contains(&format!("Trying MeshCore-bbok over Bluetooth {c} (is a phone")));
     assert!(spins, "a turning bar while searching: {s}");
     app.apply(FromRadio::Link(Link::Connected("MeshCore-bbok".into())));
     app.apply(FromRadio::Battery(Battery {

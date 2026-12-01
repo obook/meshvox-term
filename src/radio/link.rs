@@ -140,12 +140,7 @@ pub async fn serial_radio(
     refused: &mut Option<String>,
 ) -> Option<(String, MeshCore)> {
     *refused = None;
-    let mut ports: Vec<PathBuf> = std::fs::read_dir(SERIAL_DIR)
-        .ok()?
-        .flatten()
-        .map(|entry| entry.path())
-        .collect();
-    ports.sort();
+    let ports = serial_ports();
     silent.retain(|port| ports.contains(port));
     for id in ports {
         if silent.contains(&id) {
@@ -176,6 +171,35 @@ pub async fn serial_radio(
         silent.insert(id);
     }
     None
+}
+
+/// The serial ports udev lists, sorted; none without its directory.
+pub fn serial_ports() -> Vec<PathBuf> {
+    let mut ports: Vec<PathBuf> = std::fs::read_dir(SERIAL_DIR)
+        .map(|dir| dir.flatten().map(|entry| entry.path()).collect())
+        .unwrap_or_default();
+    ports.sort();
+    ports
+}
+
+/// How long a radio takes to answer once its port shows up.
+// shortcut: a guess, not measured; raise it if a radio plugged in is taken for another
+// device (it then stays ignored until unplugged).
+const SERIAL_SETTLE: Duration = Duration::from_secs(2);
+
+/// Returns once a serial port missing from `known` shows up, and the radio behind it had
+/// SERIAL_SETTLE to start. Never returns without a list (a Bluetooth radio was named).
+pub async fn usb_plugged(known: Option<&[PathBuf]>) {
+    let Some(known) = known else {
+        return std::future::pending().await;
+    };
+    loop {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        if serial_ports().iter().any(|port| !known.contains(port)) {
+            tokio::time::sleep(SERIAL_SETTLE).await;
+            return;
+        }
+    }
 }
 
 /// Why the serial port `port` did not open, with what to do when the user lacks the right.

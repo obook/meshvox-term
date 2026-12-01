@@ -35,6 +35,8 @@ pub enum Link {
     Connected(String),
     /// Why the link is down.
     Lost(String),
+    /// No radio answered; the next search starts at this instant.
+    Waiting(std::time::Instant),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

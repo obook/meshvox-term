@@ -15,7 +15,8 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 use meshcore_rs::MeshCore;
 
 use super::link::{
-    ble_disconnect, candidates, connect_to, serial_connect, serial_radio, Candidate,
+    ble_disconnect, candidates, connect_to, serial_connect, serial_ports, serial_radio,
+    usb_plugged, Candidate,
 };
 use super::meshtastic::{self, RepairNeeded, Transport};
 use super::pair::pair;
@@ -151,19 +152,23 @@ pub(super) async fn run(
     // Why a serial port did not open: shown when no radio connects.
     let mut refused = None;
     loop {
-        if device.is_none() {
-            if let Some((port, radio)) = serial_radio(&mut silent, &mut refused).await {
-                // ponytail: the task stays on this port until the program is restarted; go
-                // back to the Bluetooth scan after a loss if someone needs both.
-                return run_serial(port, Some(radio), history, tx, cmds).await;
-            }
-        }
         if tx
             .send(FromRadio::Link(Link::Searching(label.clone())))
             .is_err()
         {
             return;
         }
+        // The serial ports before the probe: a new one cuts the Bluetooth search short.
+        let mut usb = None;
+        if device.is_none() {
+            usb = Some(serial_ports());
+            if let Some((port, radio)) = serial_radio(&mut silent, &mut refused).await {
+                // ponytail: the task stays on this port until the program is restarted; go
+                // back to the Bluetooth scan after a loss if someone needs both.
+                return run_serial(port, Some(radio), history, tx, cmds).await;
+            }
+        }
+        let usb = usb.as_deref();
         // Each candidate is announced first: the UI shows it, and a quit during the connect
         // knows which radio to drop.
         let mut found = Err(anyhow::anyhow!("no radio found"));
@@ -176,6 +181,7 @@ pub(super) async fn run(
         };
         // A radio whose bond is stale does not stop the others from being tried.
         let mut repair = None;
+        let mut plugged = false;
         for Candidate { name, firmware } in list {
             if tx
                 .send(FromRadio::Link(Link::Searching(name.clone())))
@@ -183,11 +189,21 @@ pub(super) async fn run(
             {
                 return;
             }
-            found = match firmware {
-                Firmware::MeshCore => connect_to(&name).await.map(Radio::MeshCore),
-                Firmware::Meshtastic => Transport::connect(&name).await.map(Radio::Meshtastic),
-            }
-            .map(|radio| (radio, name.clone()));
+            let connect = async {
+                match firmware {
+                    Firmware::MeshCore => connect_to(&name).await.map(Radio::MeshCore),
+                    Firmware::Meshtastic => Transport::connect(&name).await.map(Radio::Meshtastic),
+                }
+            };
+            found = tokio::select! {
+                radio = connect => radio.map(|radio| (radio, name.clone())),
+                _ = usb_plugged(usb) => {
+                    // Left mid-connect: a half-open link would keep a phone away from the radio.
+                    let _ = ble_disconnect(&name).await;
+                    plugged = true;
+                    break;
+                }
+            };
             match found {
                 Ok(_) => {
                     if device.is_some() {
@@ -202,6 +218,9 @@ pub(super) async fn run(
                 }
                 Err(_) => {}
             }
+        }
+        if plugged {
+            continue;
         }
         let found = found.map_err(|e| not_found(e, repair));
         let reason = match found {
@@ -248,7 +267,7 @@ pub(super) async fn run(
                 let stale = e.downcast_ref::<RepairNeeded>().map(|r| r.0.clone());
                 let going = match std::mem::replace(&mut auto_paired, true) {
                     false => pair_radio(stale.as_deref(), &tx, &mut cmds).await,
-                    true => pause(device.as_deref(), &tx, &mut cmds).await,
+                    true => pause(device.as_deref(), usb, &tx, &mut cmds).await,
                 };
                 if !going {
                     return;
@@ -256,13 +275,13 @@ pub(super) async fn run(
                 continue;
             }
             Err(e) => {
-                // Most often the radio is busy with a phone: keep the "Searching" banner
-                // and its hint.
+                // Most often the radio is busy with a phone: the banner says so.
                 tracing::info!("radio not reached: {e:#}");
-                if let Some(why) = &refused {
-                    let _ = tx.send(FromRadio::Link(Link::Lost(why.clone())));
-                }
-                if !pause(device.as_deref(), &tx, &mut cmds).await {
+                let _ = tx.send(FromRadio::Link(match &refused {
+                    Some(why) => Link::Lost(why.clone()),
+                    None => Link::Waiting(std::time::Instant::now() + RETRY),
+                }));
+                if !pause(device.as_deref(), usb, &tx, &mut cmds).await {
                     return;
                 }
                 continue;
@@ -272,24 +291,27 @@ pub(super) async fn run(
         if tx.send(FromRadio::Link(Link::Lost(reason))).is_err() {
             return;
         }
-        if !pause(device.as_deref(), &tx, &mut cmds).await {
+        if !pause(device.as_deref(), usb, &tx, &mut cmds).await {
             return;
         }
     }
 }
 
-/// The pause before the next attempt; a pair request (key p) is run during it. false: the
-/// interface is gone.
+/// The pause before the next attempt; a pair request (key p) is run during it, and a serial
+/// port missing from `usb` ends it. false: the interface is gone.
 async fn pause(
     device: Option<&str>,
+    usb: Option<&[PathBuf]>,
     tx: &Sender<FromRadio>,
     cmds: &mut UnboundedReceiver<ToRadio>,
 ) -> bool {
     let end = tokio::time::sleep(RETRY);
-    tokio::pin!(end);
+    let plugged = usb_plugged(usb);
+    tokio::pin!(end, plugged);
     loop {
         tokio::select! {
             _ = &mut end => return true,
+            _ = &mut plugged => return true,
             cmd = cmds.recv() => match cmd {
                 Some(ToRadio::Pair) => return pair_radio(device, tx, cmds).await,
                 Some(ToRadio::Pin(_)) => {} // left from a pairing that ended

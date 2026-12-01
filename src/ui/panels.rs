@@ -13,7 +13,7 @@ use ratatui::Frame;
 use super::format::{gauge, spinner, LOW_BATTERY};
 use super::{alert, faint, panel, strong, text, Theme};
 use crate::app::{App, Tab};
-use crate::radio::{Firmware, Link, Pairing};
+use crate::radio::{Firmware, Link, Pairing, ANY_RADIO};
 
 /// The banner: link state, battery and node count, or the current notice.
 pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme) {
@@ -43,7 +43,15 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
             )
         }
         (Theme::Normal, None, Link::Searching(name)) => Span::styled(
-            format!("Searching for {name} {} (is a phone connected to it?)", spinner()),
+            match name.as_str() {
+                ANY_RADIO => format!("Searching for a radio: USB, then Bluetooth {}", spinner()),
+                port if port.starts_with("/dev/") => format!("Opening {port} (USB) {}", spinner()),
+                name => format!("Trying {name} over Bluetooth {} (is a phone connected to it?)", spinner()),
+            },
+            Style::new().fg(Color::Yellow),
+        ),
+        (Theme::Normal, None, Link::Waiting(at)) => Span::styled(
+            format!("No radio reached (is a phone connected to it?) - next try in {} s", secs_until(*at)),
             Style::new().fg(Color::Yellow),
         ),
         (Theme::Normal, None, Link::Lost(reason)) => Span::styled(
@@ -65,10 +73,18 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
             )
         }
         (Theme::Hacker, None, Link::Searching(name)) => Span::styled(
-            format!(
-                ">> SCANNING FOR {name} {} :: IS A PHONE CONNECTED TO IT?",
-                spinner()
-            ),
+            match name.as_str() {
+                ANY_RADIO => format!(">> SCANNING USB, THEN BLUETOOTH {}", spinner()),
+                port if port.starts_with("/dev/") => format!(">> OPENING {port} {}", spinner()),
+                name => format!(
+                    ">> CONNECTING TO {name} OVER BLUETOOTH {} :: IS A PHONE CONNECTED TO IT?",
+                    spinner()
+                ),
+            },
+            strong(theme),
+        ),
+        (Theme::Hacker, None, Link::Waiting(at)) => Span::styled(
+            format!(">> NO RADIO REACHED :: IS A PHONE CONNECTED TO IT? :: RETRY IN {} S", secs_until(*at)),
             strong(theme),
         ),
         (Theme::Hacker, None, Link::Lost(reason)) => Span::styled(
@@ -100,6 +116,11 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
         }
     };
     frame.render_widget(Paragraph::new(line).block(block), area);
+}
+
+/// Whole seconds left until `at`, rounded up: a countdown from 5 ends on 1.
+fn secs_until(at: std::time::Instant) -> u64 {
+    at.saturating_duration_since(std::time::Instant::now()).as_secs_f32().ceil() as u64
 }
 
 /// The keys of the open tab, Normal names then Hacker names.
