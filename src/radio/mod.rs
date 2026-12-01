@@ -27,7 +27,10 @@ use std::collections::HashMap;
 use crate::geo::Pos;
 use crate::history::{Record, PUBLIC};
 pub use convert::lipo_percent;
-pub use link::{ble_disconnect, candidates, connect_to, serial_connect, serial_radio, Candidate};
+pub use link::{
+    ble_disconnect, candidates, connect_to, is_serial_port, serial_connect, serial_radio,
+    Candidate,
+};
 pub(crate) use meshtastic::probe as probe_meshtastic;
 pub use task::spawn;
 

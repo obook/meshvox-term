@@ -13,7 +13,7 @@ use ratatui::Frame;
 use super::format::{gauge, spinner, LOW_BATTERY};
 use super::{alert, faint, panel, strong, text, Theme};
 use crate::app::{App, Tab};
-use crate::radio::{Firmware, Link, Pairing, ANY_RADIO};
+use crate::radio::{is_serial_port, Firmware, Link, Pairing, ANY_RADIO};
 
 /// The banner: link state, battery and node count, or the current notice.
 pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme) {
@@ -45,7 +45,7 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
         (Theme::Normal, None, Link::Searching(name)) => Span::styled(
             match name.as_str() {
                 ANY_RADIO => format!("Searching for a radio: USB, then Bluetooth {}", spinner()),
-                port if port.starts_with("/dev/") => format!("Opening {port} (USB) {}", spinner()),
+                port if is_serial_port(port) => format!("Opening {port} (USB) {}", spinner()),
                 name => format!("Trying {name} over Bluetooth {} (is a phone connected to it?)", spinner()),
             },
             Style::new().fg(Color::Yellow),
@@ -75,7 +75,7 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
         (Theme::Hacker, None, Link::Searching(name)) => Span::styled(
             match name.as_str() {
                 ANY_RADIO => format!(">> SCANNING USB, THEN BLUETOOTH {}", spinner()),
-                port if port.starts_with("/dev/") => format!(">> OPENING {port} {}", spinner()),
+                port if is_serial_port(port) => format!(">> OPENING {port} {}", spinner()),
                 name => format!(
                     ">> CONNECTING TO {name} OVER BLUETOOTH {} :: IS A PHONE CONNECTED TO IT?",
                     spinner()

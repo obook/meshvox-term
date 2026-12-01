@@ -1447,6 +1447,7 @@ dependencies = [
  "ratatui-image",
  "serde",
  "serde_json",
+ "serialport",
  "sha2",
  "tempfile",
  "tokio",

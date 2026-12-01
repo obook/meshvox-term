@@ -35,7 +35,7 @@ struct Cli {
     #[arg(long)]
     device: Option<String>,
     /// USB serial port of a MeshCore radio with the Companion USB firmware (e.g.
-    /// /dev/ttyACM0), instead of Bluetooth.
+    /// /dev/ttyACM0 or COM3), instead of Bluetooth.
     #[arg(long, value_name = "PORT", conflicts_with = "device")]
     serial: Option<String>,
     /// Connect, print the radio's state and exit.
@@ -212,8 +212,8 @@ fn main() -> anyhow::Result<()> {
         radio::Link::Searching(name) if name != radio::ANY_RADIO => Some(name.clone()),
         _ => cli_device,
     };
-    // A serial port (/dev/...) closes with the process: only a Bluetooth link is dropped by hand.
-    let name = name.filter(|n| !n.starts_with("/dev/"));
+    // A serial port closes with the process: only a Bluetooth link is dropped by hand.
+    let name = name.filter(|n| !radio::is_serial_port(n));
     if let (false, Some(name)) = (finished, name) {
         let _ = rt.block_on(async {
             tokio::time::timeout(Duration::from_secs(3), radio::ble_disconnect(&name)).await

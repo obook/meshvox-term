@@ -47,6 +47,11 @@ uuid = "1"
 # system's Bluetooth settings ask for the PIN.
 bluer = { version = "0.17", features = ["bluetoothd"] }
 
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+# USB serial ports without udev's /dev/serial/by-id (COM3 on Windows). Already pulled by
+# meshcore-rs through tokio-serial.
+serialport = { version = "4", default-features = false }
+
 [dev-dependencies]
 tempfile = "3"
 
