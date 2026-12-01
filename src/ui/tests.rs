@@ -794,6 +794,15 @@ fn console_names_lose_their_emoji_but_keep_their_accents() {
 }
 
 #[test]
+fn what_konsole_draws_narrower_than_ratatui_counts_is_replaced() {
+    use unicode_width::UnicodeWidthStr;
+    // Measured in Konsole 26.08: one cell each, where unicode-width counts two.
+    assert_eq!(ascii_safe("@[Ghost] 👋🏼✌🏼", false), "@[Ghost] 👋✌");
+    assert_eq!(ascii_safe("⛺ 44 Taniere 𝍎𝌆 ☰ ⚊", false), "⛺ 44 Taniere ≡≡ ≡ ≡");
+    assert_eq!("≡".width(), 1);
+}
+
+#[test]
 fn console_uses_plain_boxes_and_ascii_marks() {
     let s = console(radio_app(), Theme::Normal);
     assert!(s.contains("┌") && !s.contains("╭"), "{s}");

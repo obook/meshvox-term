@@ -65,18 +65,26 @@ pub fn gauge(pct: u8, ascii: bool) -> String {
     }
 }
 
-/// Text the Linux console can show: its fonts cover ASCII and the accented Latin letters
-/// (Latin-1 and Latin Extended-A), so anything else, like emoji, becomes "?".
+/// Text the terminal can show. The Linux console's fonts cover ASCII and the accented Latin
+/// letters (Latin-1 and Latin Extended-A), so there anything else, like emoji, becomes "?".
+/// Everywhere, what Konsole draws one cell wide while ratatui counts two goes: the terminal
+/// would shift the rest of the row, and the next frame would leave stray letters behind.
 pub fn ascii_safe(text: &str, ascii: bool) -> std::borrow::Cow<'_, str> {
-    if !ascii {
+    // Skin tones (a hand with one is one cell in Konsole), then the Yijing and Tai Xuan Jing
+    // symbols that Unicode 16 made wide, shown as the look-alike "≡".
+    let skin_tone = |c| ('\u{1f3fb}'..='\u{1f3ff}').contains(&c);
+    let wide_bars = |c| matches!(c, '\u{2630}'..='\u{2637}' | '\u{268a}'..='\u{268f}' | '\u{1d300}'..='\u{1d376}');
+    if !ascii && !text.chars().any(|c| skin_tone(c) || wide_bars(c)) {
         return std::borrow::Cow::Borrowed(text);
     }
     let mut safe = String::new();
     for c in text.chars() {
-        if c.is_ascii() || ('\u{a0}'..='\u{17f}').contains(&c) {
-            safe.push(c);
-        } else {
+        if ascii && !(c.is_ascii() || ('\u{a0}'..='\u{17f}').contains(&c)) {
             safe.push('?');
+        } else if wide_bars(c) {
+            safe.push('\u{2261}');
+        } else if !skin_tone(c) {
+            safe.push(c);
         }
     }
     std::borrow::Cow::Owned(safe)
