@@ -28,7 +28,7 @@ use crate::{
 use async_trait::async_trait;
 use dashmap::DashMap;
 use futures::stream::Stream;
-use log::{trace, warn};
+use log::{debug, trace, warn};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "serde")]
@@ -461,6 +461,8 @@ impl ApiPeripheral for Peripheral {
             for service in gatt_services {
                 let uuid = utils::to_uuid(&service.Uuid().unwrap());
                 if !self.shared.ble_services.contains_key(&uuid) {
+                    // Patched for meshvox-term: which service a stuck discovery waits on.
+                    debug!("discovering the characteristics of service {}", uuid);
                     match BLEDevice::get_characteristics(service).await {
                         Ok(characteristics) => {
                             let characteristics = characteristics

@@ -14,7 +14,7 @@
 use std::time::Duration;
 
 use crate::{Error, Result, api::BDAddr, winrtble::utils};
-use log::{debug, trace, warn};
+use log::{debug, trace};
 use tokio::time::timeout;
 use windows::{
     Devices::Bluetooth::{
@@ -131,38 +131,27 @@ impl BLEDevice {
     pub async fn get_characteristics(
         service: &GattDeviceService,
     ) -> Result<Vec<GattCharacteristic>> {
+        // Patched for meshvox-term: the cache first. Windows fills it when the device pairs
+        // (and reads the device when it is empty); an uncached query left running after its
+        // timeout kept the GATT of a paired MeshCore radio locked, and the cached fallback
+        // then blocked the thread for good.
         let async_result = match timeout(
             GATT_CACHE_TIMEOUT,
             service
-                .GetCharacteristicsWithCacheModeAsync(BluetoothCacheMode::Uncached)?
+                .GetCharacteristicsWithCacheModeAsync(BluetoothCacheMode::Cached)?
                 .into_future(),
         )
         .await
         {
             Ok(result) => result?,
             Err(_) => {
-                warn!("Uncached characteristic discovery timed out, falling back to cached mode");
-                // Patched for meshvox-term: the cached query never answered for one service of
-                // a paired MeshCore radio; give it the same time, then let the caller skip it.
-                match timeout(
-                    GATT_CACHE_TIMEOUT,
-                    service
-                        .GetCharacteristicsWithCacheModeAsync(BluetoothCacheMode::Cached)?
-                        .into_future(),
-                )
-                .await
-                {
-                    Ok(result) => result?,
-                    Err(_) => {
-                        return Err(Error::Other(
-                            format!(
-                                "cached characteristic discovery timed out for service {:?}",
-                                service.Uuid()
-                            )
-                            .into(),
-                        ))
-                    }
-                }
+                return Err(Error::Other(
+                    format!(
+                        "characteristic discovery timed out for service {:?}",
+                        service.Uuid()
+                    )
+                    .into(),
+                ))
             }
         };
 
@@ -195,34 +184,21 @@ impl BLEDevice {
         let async_result = match timeout(
             GATT_CACHE_TIMEOUT,
             characteristic
-                .GetDescriptorsWithCacheModeAsync(BluetoothCacheMode::Uncached)?
+                // Patched for meshvox-term: the cache first, as for the characteristics.
+                .GetDescriptorsWithCacheModeAsync(BluetoothCacheMode::Cached)?
                 .into_future(),
         )
         .await
         {
             Ok(result) => result?,
             Err(_) => {
-                warn!("Uncached descriptor discovery timed out, falling back to cached mode");
-                // Patched for meshvox-term: same bound as the uncached query.
-                match timeout(
-                    GATT_CACHE_TIMEOUT,
-                    characteristic
-                        .GetDescriptorsWithCacheModeAsync(BluetoothCacheMode::Cached)?
-                        .into_future(),
-                )
-                .await
-                {
-                    Ok(result) => result?,
-                    Err(_) => {
-                        return Err(Error::Other(
-                            format!(
-                                "cached descriptor discovery timed out for {:?}",
-                                characteristic.Uuid()
-                            )
-                            .into(),
-                        ))
-                    }
-                }
+                return Err(Error::Other(
+                    format!(
+                        "descriptor discovery timed out for {:?}",
+                        characteristic.Uuid()
+                    )
+                    .into(),
+                ))
             }
         };
         let status = async_result.Status();

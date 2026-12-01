@@ -67,8 +67,9 @@ tempfile = "3"
 # sends DeviceDiscovered once per process), and the GATT discovery is given 20 s (btleplug
 # 0.12 on Windows can wait forever on a cached query).
 #
-# btleplug 0.12.0 patched in src/winrtble/ble/device.rs: the cached GATT queries Windows
-# falls back to get the same 5 s as the uncached ones (one never answered for the M11).
+# btleplug 0.12.0 patched in src/winrtble: the characteristics and descriptors read from
+# the GATT cache first, in 5 s at most (an uncached query left running locked the M11),
+# and the UUID of each service logged before its characteristics are read.
 [patch.crates-io]
 meshcore-rs = { path = "vendor/meshcore-rs" }
 btleplug = { path = "vendor/btleplug" }
