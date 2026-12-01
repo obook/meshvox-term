@@ -90,9 +90,10 @@ pub(super) fn draw_text_at(img: &mut RgbaImage, left: i64, top: i64, text: &str,
     }
 }
 
-/// DejaVu Sans (Bitstream Vera licence, see assets/fonts) at 11 px: the Normal map's labels.
+/// DejaVu Sans (Bitstream Vera licence, see assets/fonts) at 13 px: the Normal map's labels,
+/// about the size of the town names on the OSM tiles (11 px read smaller than them).
 const SMOOTH_TTF: &[u8] = include_bytes!("../../assets/fonts/DejaVuSans.ttf");
-const SMOOTH_PX: f32 = 11.0;
+const SMOOTH_PX: f32 = 13.0;
 
 fn smooth() -> &'static PxScaleFont<FontRef<'static>> {
     static FONT: OnceLock<PxScaleFont<FontRef<'static>>> = OnceLock::new();
