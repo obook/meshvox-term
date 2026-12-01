@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use crate::{app, radio, ui};
+use crate::{app, history, radio, ui};
 
 /// Start menu, then (Hacker only) the boot log, then the app.
 #[derive(Clone, Copy)]
@@ -20,18 +20,33 @@ enum Screen {
 }
 
 /// Run the screens until the user quits; radio updates arrive on `rx`, commands leave on `cmds`.
+/// The names the radio gives are saved in `names_path` for the next start.
 pub fn run_tui(
     terminal: &mut ratatui::DefaultTerminal,
     app: &mut app::App,
     map: &mut ui::MapState,
     rx: &std::sync::mpsc::Receiver<radio::FromRadio>,
     cmds: &tokio::sync::mpsc::UnboundedSender<radio::ToRadio>,
+    names_path: &std::path::Path,
 ) -> anyhow::Result<()> {
     use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
     let mut screen = Screen::Menu(ui::Theme::Normal);
+    let mut saved = history::Names {
+        channels: app.channels.clone(),
+        nodes: app.names.clone(),
+    };
     while !app.quit {
         while let Ok(update) = rx.try_recv() {
             app.apply(update);
+        }
+        if app.channels != saved.channels || app.names != saved.nodes {
+            saved = history::Names {
+                channels: app.channels.clone(),
+                nodes: app.names.clone(),
+            };
+            if let Err(e) = history::save_names(names_path, &saved) {
+                tracing::warn!("names not saved: {e}");
+            }
         }
         if let Screen::Boot(start) = screen {
             if start.elapsed() >= ui::BOOT {

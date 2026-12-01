@@ -76,14 +76,10 @@ impl App {
 
     /// A key while the input line of the Chats tab has the keys.
     fn type_key(&mut self, code: KeyCode) -> Option<ToRadio> {
+        if edit(&mut self.input, &mut self.input_at, code, MAX_TEXT_BYTES) {
+            return None;
+        }
         match code {
-            KeyCode::Char(c) if self.input.len() + c.len_utf8() <= MAX_TEXT_BYTES => {
-                self.input.push(c)
-            }
-            KeyCode::Char(_) => {} // input full
-            KeyCode::Backspace => {
-                self.input.pop();
-            }
             KeyCode::Enter => return self.send(),
             KeyCode::Esc | KeyCode::Tab => self.typing = false,
             KeyCode::PageUp | KeyCode::PageDown => self.scroll_thread(code),
@@ -378,6 +374,7 @@ impl App {
             return None;
         }
         let text = std::mem::take(&mut self.input);
+        self.input_at = 0;
         self.scroll = 0;
         // A MeshCore channel's key is "channel:<index>" (radio::convert::channel_conv).
         let channel = conv.strip_prefix("channel:").and_then(|n| n.parse().ok());
@@ -387,4 +384,35 @@ impl App {
             None => ToRadio::SendDirect { prefix: conv, text },
         })
     }
+}
+
+/// A key on an edit line `text` whose cursor is `at` (a byte offset): type a character,
+/// Backspace, Delete, Left, Right, Home, End. false: not an editing key.
+pub(super) fn edit(text: &mut String, at: &mut usize, code: KeyCode, max_bytes: usize) -> bool {
+    if !text.is_char_boundary(*at) {
+        *at = text.len();
+    }
+    let before = text[..*at].chars().next_back().map_or(0, char::len_utf8);
+    let after = text[*at..].chars().next().map_or(0, char::len_utf8);
+    match code {
+        KeyCode::Char(c) if text.len() + c.len_utf8() <= max_bytes => {
+            text.insert(*at, c);
+            *at += c.len_utf8();
+        }
+        KeyCode::Char(_) => {} // line full
+        KeyCode::Backspace if before > 0 => {
+            *at -= before;
+            text.remove(*at);
+        }
+        KeyCode::Delete if after > 0 => {
+            text.remove(*at);
+        }
+        KeyCode::Left => *at -= before,
+        KeyCode::Right => *at += after,
+        KeyCode::Home => *at = 0,
+        KeyCode::End => *at = text.len(),
+        KeyCode::Backspace | KeyCode::Delete => {}
+        _ => return false,
+    }
+    true
 }

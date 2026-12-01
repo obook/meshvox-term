@@ -8,6 +8,7 @@
 
 use ratatui::crossterm::event::KeyCode;
 
+use super::keys::edit;
 use super::settings::PRESETS;
 use super::{App, Setting};
 use crate::config::SCROLL_STEP;
@@ -28,13 +29,10 @@ impl App {
 
     /// A key while the console has the keys.
     pub(super) fn console_key(&mut self, code: KeyCode) -> Option<ToRadio> {
+        if edit(&mut self.command, &mut self.command_at, code, MAX_COMMAND_BYTES) {
+            return None;
+        }
         match code {
-            KeyCode::Char(c) if self.command.len() + c.len_utf8() <= MAX_COMMAND_BYTES => {
-                self.command.push(c)
-            }
-            KeyCode::Backspace => {
-                self.command.pop();
-            }
             KeyCode::Up => self.recall(1),
             KeyCode::Down => self.recall(-1),
             KeyCode::PageUp => self.log_scroll = (self.log_scroll + SCROLL_STEP).min(self.log.len()),
@@ -43,6 +41,7 @@ impl App {
             KeyCode::Enter => {
                 let line = std::mem::take(&mut self.command);
                 let line = line.trim();
+                self.command_at = 0;
                 self.recall = 0;
                 self.log_scroll = 0;
                 if !line.is_empty() {
@@ -63,6 +62,7 @@ impl App {
             0 => String::new(),
             n => typed[n - 1].into(),
         };
+        self.command_at = self.command.len();
     }
 
     /// Run one command; what it gives goes to the console.

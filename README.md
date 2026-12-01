@@ -162,6 +162,8 @@ Keys:
 - Left and Right: pick a filter (Contacts)
 - Enter: write to the open conversation (Chats) or to the selected node
   (Contacts); in the input line, send
+- In the input line and the console: Left and Right move the cursor, Home
+  and End go to the ends, Backspace and Delete erase before or under it
 - Esc or Tab: leave the input line
 - PgUp and PgDn: scroll the conversation
 - `n` in the Chats tab (MeshCore): join a hashtag channel. Type its name,
@@ -198,6 +200,8 @@ Outside the input line only, the digits switch tabs and `q` quits.
 ## Files
 
 - Messages: `~/.local/share/meshvox-term/history.jsonl`
+- Last names the radio gave (channels and contacts), shown before it
+  answers: `~/.local/share/meshvox-term/names.json`
 - Map tiles: `~/.cache/meshvox-term/tiles-ign/` (Plan IGN) and
   `~/.cache/meshvox-term/tiles/` (OpenStreetMap)
 - Log: `$XDG_RUNTIME_DIR/meshvox-term.log`

@@ -432,9 +432,14 @@ fn the_device_tab_shows_the_console_under_the_card() {
     app.console = true;
     app.log = vec!["> set tx 40".into(), "ERR  TX power: -9 to 22 dBm".into()];
     app.command = "set tx 20".into();
+    app.command_at = app.command.len();
     let s = normal(&app);
     assert!(s.contains("> set tx 40") && s.contains("ERR  TX power: -9 to 22 dBm"), "{s}");
     assert!(s.contains("> set tx 20_") && s.contains("Enter run"), "{s}");
+    // The cursor inside the line moves no letter.
+    app.command_at = 3;
+    let s = normal(&app);
+    assert!(s.contains("> set tx 20 ") && !s.contains("20_"), "{s}");
 }
 
 #[test]

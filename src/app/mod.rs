@@ -99,6 +99,8 @@ pub struct App {
     pub nodes: Vec<Node>,
     /// The names of the radio's channels, by conversation key.
     pub channels: HashMap<String, String>,
+    /// Every contact name known, from this radio and earlier ones (history::Names), by prefix.
+    pub names: HashMap<String, String>,
     pub msgs: Vec<Msg>,
     pub acked: HashSet<String>,
     /// Times my radio heard a repeater relay each of my channel messages, by tag.
@@ -117,6 +119,8 @@ pub struct App {
     pub console: bool,
     /// The command being typed.
     pub command: String,
+    /// The cursor in `command`, a byte offset.
+    pub command_at: usize,
     /// What the console shows: each command ("> " first) and its answer ("OK", "ERR ...").
     pub log: Vec<String>,
     /// How many commands back Up went; 0: the line being typed.
@@ -134,6 +138,8 @@ pub struct App {
     /// The input line of the Chats tab has the keys.
     pub typing: bool,
     pub input: String,
+    /// The cursor in `input`, a byte offset.
+    pub input_at: usize,
     /// The name typed for a new channel (key n in the Chats tab); None when not adding one.
     pub new_channel: Option<String>,
     /// The conversation to delete once the user says yes (key d in the Chats tab).
@@ -183,6 +189,7 @@ impl App {
             connected_since: None,
             nodes: vec![],
             channels: HashMap::new(),
+            names: HashMap::new(),
             msgs: vec![],
             acked: HashSet::new(),
             repeats: HashMap::new(),
@@ -193,6 +200,7 @@ impl App {
             pin: String::new(),
             console: false,
             command: String::new(),
+            command_at: 0,
             log: vec![],
             recall: 0,
             log_scroll: 0,
@@ -203,6 +211,7 @@ impl App {
             filter: Filter::Contacts,
             typing: false,
             input: String::new(),
+            input_at: 0,
             new_channel: None,
             delete: None,
             scroll: 0,
@@ -291,7 +300,9 @@ impl App {
         }
         let public = self.public_conv();
         let mut convs: Vec<&str> = last.keys().copied().filter(|&c| c != public).collect();
-        for conv in std::iter::once(&self.chat).chain(self.channels.keys()) {
+        // Channel names saved for a MeshCore radio stay out of a Meshtastic list.
+        let channels = self.channels.keys().filter(|c| is_meshtastic(c) == meshtastic);
+        for conv in std::iter::once(&self.chat).chain(channels) {
             if conv != public && !convs.contains(&conv.as_str()) {
                 convs.push(conv);
             }
@@ -333,7 +344,9 @@ impl App {
         self.nodes
             .iter()
             .find(|n| n.prefix == conv)
-            .map_or_else(|| conv.to_string(), |n| n.name.clone())
+            .map(|n| &n.name)
+            .or_else(|| self.names.get(conv))
+            .map_or_else(|| conv.to_string(), Clone::clone)
     }
 
     /// The conversation open in the Chats tab.

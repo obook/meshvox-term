@@ -6,10 +6,10 @@
 //! Date: October 2026
 //! Licence: GPL-3.0
 
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 
 use super::card::field;
-use super::format::{ascii_safe, coord, hhmm, khz, uptime, LOW_BATTERY};
+use super::format::{ascii_safe, coord, edit_line, hhmm, khz, uptime, LOW_BATTERY};
 use super::{alert, faint, strong, text, Theme};
 use crate::app::App;
 use crate::radio::{Firmware, Link, MyRadio, Pairing};
@@ -156,7 +156,9 @@ pub(super) fn console_lines<'a>(app: &App, theme: Theme, rows: usize) -> Vec<Lin
         Line::styled(ascii_safe(line, app.ascii).into_owned(), style)
     }).collect();
     if app.console {
-        lines.push(Line::styled(format!("> {}_", app.command), alert(theme)));
+        let mut line = vec![Span::styled("> ", alert(theme))];
+        line.extend(edit_line(&app.command, app.command_at, usize::MAX, "_", alert(theme)));
+        lines.push(Line::from(line));
     }
     lines
 }

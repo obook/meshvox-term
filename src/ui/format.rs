@@ -7,6 +7,8 @@
 //! Licence: GPL-3.0
 
 use chrono::TimeZone;
+use ratatui::style::{Modifier, Style};
+use ratatui::text::Span;
 use unicode_width::UnicodeWidthStr;
 
 pub(super) use crate::config::LOW_BATTERY;
@@ -152,4 +154,27 @@ pub(super) fn khz(hz: u32) -> String {
     } else {
         format!("{:.1}", f64::from(hz) / 1000.0)
     }
+}
+
+/// An edit line on `room` cells: the character under the cursor `at` (a byte offset) in
+/// reverse video, or `glyph` when the cursor is at the end. The end stays in view while the
+/// cursor is there; further left, the view starts at the cursor.
+pub(super) fn edit_line(text: &str, at: usize, room: usize, glyph: &'static str, style: Style) -> Vec<Span<'static>> {
+    let at = if text.is_char_boundary(at) { at } else { text.len() };
+    let chars: Vec<char> = text.chars().collect();
+    let at = text[..at].chars().count();
+    let room = room.max(1);
+    let start = at.min((chars.len() + 1).saturating_sub(room));
+    let end = start.saturating_add(room).min(chars.len());
+    let part = |from: usize, to: usize| chars[from..to.max(from)].iter().collect::<String>();
+    let cursor = style.add_modifier(Modifier::SLOW_BLINK);
+    let mut spans = vec![Span::styled(part(start, at), style)];
+    match chars.get(at) {
+        Some(c) => spans.extend([
+            Span::styled(c.to_string(), cursor.add_modifier(Modifier::REVERSED)),
+            Span::styled(part(at + 1, end), style),
+        ]),
+        None => spans.push(Span::styled(glyph, cursor)),
+    }
+    spans
 }

@@ -41,7 +41,10 @@ impl App {
             FromRadio::MyRadio(me) => self.me = Some(me),
             FromRadio::SelfPos(pos) => self.self_pos = pos,
             FromRadio::Battery(b) => self.battery = Some(b),
-            FromRadio::Nodes(nodes) => self.nodes = nodes,
+            FromRadio::Nodes(nodes) => {
+                self.names.extend(nodes.iter().map(|n| (n.prefix.clone(), n.name.clone())));
+                self.nodes = nodes;
+            }
             FromRadio::Channels(names) => self.channels = names,
             FromRadio::Record(Record::Ack { tag }) => {
                 self.acked.insert(tag);
@@ -99,6 +102,7 @@ impl App {
             } => {
                 if self.input.is_empty() {
                     // Back to the conversation it was meant for, so Enter cannot send it elsewhere.
+                    self.input_at = text.len();
                     self.input = text;
                     self.chat = failed;
                     self.notice = Some(format!("Send failed: {error}"));

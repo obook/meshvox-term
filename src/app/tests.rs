@@ -119,6 +119,23 @@ fn a_channel_on_the_radio_is_listed_before_its_first_message() {
 }
 
 #[test]
+fn saved_names_show_until_the_radio_answers() {
+    let mut app = App::new("x", vec![]);
+    app.names.insert(ALICE.into(), "Alice".into());
+    app.channels.insert("channel:1".into(), "#test".into());
+    app.apply(FromRadio::Record(incoming(ALICE, "hi")));
+    assert_eq!(chat_labels(&app), ["# Public", "# test", "Alice"]);
+    // The radio's list wins, and its names are kept for the next start.
+    app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice2", NodeKind::Chat, None)]));
+    assert_eq!(chat_labels(&app)[2], "Alice2");
+    assert_eq!(app.names[ALICE], "Alice2");
+    // MeshCore channel names stay out of a Meshtastic list.
+    app.firmware = Firmware::Meshtastic;
+    app.chat = MT_PUBLIC.into();
+    assert_eq!(chat_labels(&app), ["# Public"]);
+}
+
+#[test]
 fn key_n_joins_a_hashtag_channel_with_or_without_its_hash() {
     let mut app = connected();
     app.typing = false;
@@ -439,6 +456,37 @@ fn input_capped_in_bytes() {
     type_text(&mut app, &"é".repeat(61));
     assert_eq!(app.input.len(), MAX_TEXT_BYTES);
     assert_eq!(app.input.chars().count(), 60);
+}
+
+#[test]
+fn the_input_line_edits_at_the_cursor() {
+    let mut app = connected();
+    type_text(&mut app, "hélo");
+    press(&mut app, KeyCode::Left);
+    type_text(&mut app, "l");
+    assert_eq!(app.input, "héllo");
+    press(&mut app, KeyCode::Home);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!(app.input, "llo");
+    press(&mut app, KeyCode::End);
+    type_text(&mut app, "!");
+    assert_eq!((app.input.as_str(), app.input_at), ("llo!", 4));
+    // Nothing left or right of the ends.
+    press(&mut app, KeyCode::Right);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Home);
+    press(&mut app, KeyCode::Left);
+    press(&mut app, KeyCode::Backspace);
+    assert_eq!((app.input.as_str(), app.input_at), ("llo!", 0));
+    // The console line edits the same way.
+    app.typing = false;
+    app.console = true;
+    type_text(&mut app, "set tx 2");
+    press(&mut app, KeyCode::Left);
+    type_text(&mut app, "1");
+    assert_eq!(app.command, "set tx 12");
 }
 
 #[test]

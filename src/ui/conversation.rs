@@ -11,7 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 
-use super::format::{ascii_safe, hhmm};
+use super::format::{ascii_safe, edit_line, hhmm};
 use super::{faint, panel, strong, text, Theme, CYAN};
 use crate::app::{App, Delivery};
 use crate::history::Msg;
@@ -130,24 +130,15 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
         thread_area,
     );
 
-    // The end of a long input stays in view.
     let (prompt, cursor) = match theme {
         Theme::Normal => ("> ", "_"),
         Theme::Hacker => ("root@mesh:~$ ", if app.ascii { "_" } else { "█" }),
     };
-    let room = usize::from(input_area.width).saturating_sub(prompt.len() + 1);
-    let typed = app.input.chars().count();
-    let shown: String = app.input.chars().skip(typed.saturating_sub(room)).collect();
-    let mut input = vec![
-        Span::styled(prompt, strong(theme)),
-        Span::styled(shown, text(theme)),
-    ];
-    if focused {
-        input.push(Span::styled(
-            cursor,
-            text(theme).add_modifier(Modifier::SLOW_BLINK),
-        ));
-    }
+    let room = usize::from(input_area.width).saturating_sub(prompt.len());
+    // Without the keys, no cursor: the end of the line, then a blank.
+    let (at, cursor) = if focused { (app.input_at, cursor) } else { (app.input.len(), " ") };
+    let mut input = vec![Span::styled(prompt, strong(theme))];
+    input.extend(edit_line(&app.input, at, room, cursor, text(theme)));
     frame.render_widget(
         Paragraph::new(Line::from(input)).style(text(theme)),
         input_area,

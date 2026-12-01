@@ -124,6 +124,9 @@ fn main() -> anyhow::Result<()> {
         .or_else(|| cli.device.clone())
         .unwrap_or_else(|| radio::ANY_RADIO.into());
     let mut app = app::App::new(&label, records);
+    let names_path = history::names_path(&history_path);
+    let names = history::load_names(&names_path);
+    (app.channels, app.names) = (names.channels, names.nodes);
     app.ascii = cli.console || is_console(std::env::var("TERM").ok().as_deref());
     let _ = TUI_LOG.set(std::fs::File::create(log_path())?);
     // A channel: the radio task sends its updates (FromRadio), the interface reads them.
@@ -171,7 +174,7 @@ fn main() -> anyhow::Result<()> {
         tiles::Tiles::new(cli.tiles, cli.tiles.dir())
     };
     let mut map = ui::MapState::new(picker, tiles);
-    let result = tui::run_tui(&mut terminal, &mut app, &mut map, &rx, &cmds);
+    let result = tui::run_tui(&mut terminal, &mut app, &mut map, &rx, &cmds, &names_path);
     ratatui::restore();
 
     // Let the radio task disconnect, so a phone can connect to the radio again. It cannot

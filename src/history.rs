@@ -6,6 +6,7 @@
 //! Date: October 2026
 //! Licence: GPL-3.0
 
+use std::collections::HashMap;
 use std::fs::OpenOptions;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -41,6 +42,37 @@ pub enum Record {
     Ack { tag: String },
     /// My radio heard a repeater relay my channel message `tag` (radio::convert::channel_tag).
     Repeat { tag: String },
+}
+
+/// The last names the radio gave, by conversation key, so that a conversation keeps its name
+/// before the radio answers: the channels' (no key, only the name) and the contacts'.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+pub struct Names {
+    pub channels: HashMap<String, String>,
+    pub nodes: HashMap<String, String>,
+}
+
+/// The names file, next to the history.
+pub fn names_path(history: &Path) -> PathBuf {
+    history.with_file_name("names.json")
+}
+
+/// The names last saved; none when the file is missing or unreadable.
+pub fn load_names(path: &Path) -> Names {
+    let Ok(bytes) = std::fs::read(path) else {
+        return Names::default();
+    };
+    serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+        tracing::warn!("names not read: {e}");
+        Names::default()
+    })
+}
+
+/// Replace the names file; a crash leaves the old one or the new one.
+pub fn save_names(path: &Path, names: &Names) -> std::io::Result<()> {
+    let new = path.with_extension("json.new");
+    std::fs::write(&new, serde_json::to_vec(names)?)?;
+    std::fs::rename(&new, path)
 }
 
 /// Move the folder of a former project name ("loraterm", "meshcore-m5") to the new one, once:
@@ -236,6 +268,21 @@ mod tests {
         assert_eq!(load(&path).unwrap(), vec![msg("one")]);
         assert!(std::fs::read_to_string(&path).unwrap().ends_with("future line\n"));
         forget(&dir.path().join("none.jsonl"), "x").unwrap();
+    }
+
+    #[test]
+    fn names_survive_a_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = names_path(&dir.path().join("history.jsonl"));
+        assert_eq!(load_names(&path), Names::default());
+        let names = Names {
+            channels: HashMap::from([("channel:1".into(), "#test".into())]),
+            nodes: HashMap::from([("a4cb8fcbd941".into(), "Alice".into())]),
+        };
+        save_names(&path, &names).unwrap();
+        assert_eq!(load_names(&path), names);
+        std::fs::write(&path, "{broken").unwrap();
+        assert_eq!(load_names(&path), Names::default());
     }
 
     #[test]

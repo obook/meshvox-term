@@ -126,6 +126,12 @@ pub(super) async fn session(
             }
             _ = tick.tick() => {
                 battery(radio, tx).await?;
+                // Slot 0 is always there: the names were not read at connect, ask again.
+                if secrets.is_empty() {
+                    if let Ok(read) = channels(radio, tx).await {
+                        secrets = read;
+                    }
+                }
                 if std::mem::take(&mut contacts_stale) {
                     names = contacts(radio, tx).await?;
                 }
