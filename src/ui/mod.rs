@@ -130,7 +130,7 @@ pub fn draw(frame: &mut Frame, app: &App, map: &mut MapState, theme: Theme) {
             let [map_area, card] =
                 Layout::horizontal([Constraint::Min(0), Constraint::Length(32)]).areas(body);
             draw_map(frame, app, map_area, map, theme);
-            let legend = legend_lines(app, theme);
+            let legend = legend_lines(theme, app.ascii && map.fb.is_none());
             let rows = u16::try_from(legend.len() + 2).unwrap_or(u16::MAX);
             let [card, legend_area] =
                 Layout::vertical([Constraint::Min(0), Constraint::Length(rows)]).areas(card);

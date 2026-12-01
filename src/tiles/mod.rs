@@ -18,9 +18,12 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
-use image::RgbaImage;
+use image::{imageops, RgbaImage};
 
-use crate::config::{IGN_URL, TILES_IN_MEMORY, TILE_MAX_AGE, TILE_RETRY, TILE_URL, TILE_USER_AGENT};
+use crate::config::{
+    IGN_URL, TILES_IN_MEMORY, TILE_MAX_AGE, TILE_PARENT_LEVELS, TILE_RETRY, TILE_URL,
+    TILE_USER_AGENT,
+};
 pub use compose::{
     compose, ring_px, sweep, Look, Mark, ME, SELECTED, SWEEP_STEPS, TARGET_DAY, TARGET_HOUR,
     TARGET_OLD,
@@ -127,6 +130,14 @@ impl Tiles {
         self.asked.len()
     }
 
+    /// Tiles still downloading; 0 when nothing is downloaded.
+    pub fn downloading(&self) -> usize {
+        if self.requests.is_none() {
+            return 0;
+        }
+        self.asked.values().filter(|a| **a == Asked::Waiting).count()
+    }
+
     /// True when new tiles arrived since the last call.
     pub fn poll(&mut self) -> bool {
         let mut arrived = false;
@@ -159,25 +170,48 @@ impl Tiles {
     fn get(&mut self, key: Key) -> Option<&RgbaImage> {
         if !self.loaded.contains_key(&key) {
             let (z, x, y) = key;
-            let path = self.dir.join(format!("{z}/{x}/{y}.png"));
-            let age = std::fs::metadata(&path)
+            let age = std::fs::metadata(self.dir.join(format!("{z}/{x}/{y}.png")))
                 .and_then(|m| m.modified())
                 .ok()
                 .and_then(|t| SystemTime::now().duration_since(t).ok());
-            if age.is_none_or(|a| a > TILE_MAX_AGE) {
+            if age.is_none_or(|a| a > TILE_MAX_AGE) || self.cached(key).is_none() {
                 self.ask(key);
             }
-            let Ok(img) = image::open(&path) else {
-                self.ask(key);
-                return None;
-            };
-            let img = img.to_rgba8();
+        }
+        self.cached(key)
+    }
+
+    /// The tile if it is on disk, without asking for it.
+    fn cached(&mut self, key: Key) -> Option<&RgbaImage> {
+        if !self.loaded.contains_key(&key) {
+            let (z, x, y) = key;
+            let img = image::open(self.dir.join(format!("{z}/{x}/{y}.png"))).ok()?;
             if self.loaded.len() >= TILES_IN_MEMORY {
                 self.loaded.clear();
             }
-            self.loaded.insert(key, img);
+            self.loaded.insert(key, img.to_rgba8());
         }
         self.loaded.get(&key)
+    }
+
+    /// Until a missing tile arrives: its part of the nearest cached tile above it, enlarged.
+    /// Nothing is downloaded for it.
+    fn placeholder(&mut self, (z, x, y): Key) -> Option<RgbaImage> {
+        for up in 1..=TILE_PARENT_LEVELS.min(z) {
+            let Some(parent) = self.cached((z - up, x >> up, y >> up)) else {
+                continue;
+            };
+            let size = parent.width();
+            let (side, mask) = (size >> up, (1 << up) - 1);
+            let part = imageops::crop_imm(parent, (x & mask) * side, (y & mask) * side, side, side);
+            return Some(imageops::resize(
+                &part.to_image(),
+                size,
+                size,
+                imageops::FilterType::Triangle,
+            ));
+        }
+        None
     }
 }
 

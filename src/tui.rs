@@ -58,6 +58,11 @@ pub fn run_tui(
             Screen::Boot(start) => ui::draw_boot(frame, start.elapsed()),
             Screen::Main(theme) => ui::draw(frame, app, map, theme),
         })?;
+        // On the Linux console the map's pixels go over the text; once it leaves the screen,
+        // the console only erases them by drawing every cell again.
+        if map.paint() {
+            terminal.clear()?;
+        }
         // The map's real size, for the next fit of the view.
         if let (Screen::Main(_), Some(px)) = (screen, map.size_px()) {
             app.set_map_px(px);
@@ -102,5 +107,7 @@ pub fn run_tui(
             }
         }
     }
+    // Map pixels left on the Linux console would stay under the shell.
+    terminal.clear()?;
     Ok(())
 }

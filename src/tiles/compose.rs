@@ -26,7 +26,7 @@ pub enum Look {
 
 // Plain palette.
 /// Where a tile is missing (Normal look).
-pub(super) const PLAIN_BACKGROUND: Rgba<u8> = Rgba([40, 40, 40, 255]);
+pub(super) const PLAIN_BACKGROUND: Rgba<u8> = Rgba([242, 239, 233, 255]);
 
 // Hacker palette.
 /// Where a tile is missing (Hacker look).
@@ -121,7 +121,15 @@ pub fn compose(
         },
     );
     for (x, y, left, top) in view.tiles(w, h) {
-        if let Some(tile) = tiles.get((view.zoom, x, y)) {
+        let key = (view.zoom, x, y);
+        let placeholder;
+        let tile = if tiles.get(key).is_some() {
+            tiles.get(key)
+        } else {
+            placeholder = tiles.placeholder(key);
+            placeholder.as_ref()
+        };
+        if let Some(tile) = tile {
             if night_look {
                 let mut tile = tile.clone();
                 tile.pixels_mut().for_each(|p| *p = night(*p));

@@ -1,6 +1,6 @@
 //! ui/map_panel.rs
 //! The map panel: rebuilds the map image only when something on it changes, and shows it
-//! in the terminal with ratatui-image.
+//! in the terminal with ratatui-image, or on the framebuffer on the Linux console.
 //!
 //! Author: O. Booklage
 //! Date: October 2026
@@ -15,11 +15,12 @@ use ratatui_image::picker::Picker;
 use ratatui_image::protocol::StatefulProtocol;
 use ratatui_image::StatefulImage;
 
-use super::format::coord;
+use super::format::{coord, spinner};
 use super::radar::{draw_radar, radar_px, scale};
 use super::{faint, panel, text, Theme};
 use crate::app::App;
 use crate::config::FRESHNESS_DAYS;
+use crate::framebuffer::Framebuffer;
 use crate::map::{MapView, Pos};
 use crate::tiles::{
     compose, sweep, Icon, Look, Mark, Tiles, EXTINCT, ME, OLD, PIN_RED, RECENT, SELECTED, STALE,
@@ -38,6 +39,8 @@ pub struct MapState {
     image: Option<StatefulProtocol>,
     /// The map's size in pixels at the last drawing.
     size_px: Option<(u32, u32)>,
+    /// On the Linux console: where the map goes instead of a terminal image.
+    pub(super) fb: Option<Framebuffer>,
 }
 
 #[derive(PartialEq)]
@@ -50,8 +53,9 @@ pub(super) struct Shown {
 }
 
 impl MapState {
-    /// `picker` says how the terminal shows images; `tiles` is the tile cache.
-    pub fn new(picker: Picker, tiles: Tiles) -> MapState {
+    /// `picker` says how the terminal shows images; `tiles` is the tile cache; `fb` is the
+    /// framebuffer on the Linux console, if the app may write it.
+    pub fn new(picker: Picker, tiles: Tiles, fb: Option<Framebuffer>) -> MapState {
         MapState {
             picker,
             tiles,
@@ -60,7 +64,14 @@ impl MapState {
             sweep_at: None,
             image: None,
             size_px: None,
+            fb,
         }
+    }
+
+    /// After each frame, on the Linux console: paint the map on the framebuffer. True when
+    /// the map left the screen and the terminal must be redrawn whole to erase it.
+    pub fn paint(&mut self) -> bool {
+        self.fb.as_mut().is_some_and(Framebuffer::paint)
     }
 
     /// Ask the terminal its cell size again, after a font change (Ctrl +/- in Konsole): the
@@ -97,27 +108,42 @@ pub(super) fn draw_map(frame: &mut Frame, app: &App, area: Rect, map: &mut MapSt
             Look::Night,
         ),
     };
-    // No images on the Linux console: a radar of letters, with a scale instead of the tiles' credit.
-    let bottom = if app.ascii {
+    // No terminal images on the Linux console: the framebuffer, or else a radar of letters
+    // with a scale instead of the tiles' credit.
+    let radar = app.ascii && map.fb.is_none();
+    let bottom = if radar {
         format!(" {} ", scale(app))
     } else {
         map.tiles.source.credit().to_string()
     };
-    let block = panel(theme, app.ascii, true, &title)
+    let mut block = panel(theme, app.ascii, true, &title)
         .title_bottom(Line::styled(bottom, faint(theme)).right_aligned());
+    // Missing tiles show a blurred tile from above, or a blank square, until they arrive.
+    let waiting = map.tiles.downloading();
+    if waiting > 0 {
+        let loading = match theme {
+            Theme::Normal => format!(" Loading {waiting} tiles {} ", spinner()),
+            Theme::Hacker => format!(" LOADING {waiting} TILES {} ", spinner()),
+        };
+        block = block.title_bottom(Line::styled(loading, text(theme)).left_aligned());
+    }
     let inner = block.inner(area);
     frame.render_widget(block, area);
-    if app.ascii {
+    if radar {
         map.size_px = Some(radar_px(inner));
         draw_radar(frame, app, inner, theme);
         return;
     }
 
-    let font = map.picker.font_size();
-    let (w, h) = (
-        u32::from(inner.width) * u32::from(font.width),
-        u32::from(inner.height) * u32::from(font.height),
-    );
+    let screen = frame.area();
+    let (cell_w, cell_h) = match &map.fb {
+        Some(fb) => fb.cell(screen.width, screen.height),
+        None => {
+            let font = map.picker.font_size();
+            (u32::from(font.width), u32::from(font.height))
+        }
+    };
+    let (w, h) = (u32::from(inner.width) * cell_w, u32::from(inner.height) * cell_h);
     map.size_px = Some((w, h));
     let now = chrono::Utc::now().timestamp();
     let mut marks: Vec<(Pos, Mark)> = app
@@ -169,11 +195,19 @@ pub(super) fn draw_map(frame: &mut Frame, app: &App, area: Rect, map: &mut MapSt
         if let Some(step) = sweep_at {
             sweep(&mut img, center, step);
         }
-        map.image = Some(
-            map.picker
-                .new_resize_protocol(DynamicImage::ImageRgba8(img)),
-        );
+        match &mut map.fb {
+            Some(fb) => fb.set_image(img),
+            None => {
+                map.image = Some(
+                    map.picker
+                        .new_resize_protocol(DynamicImage::ImageRgba8(img)),
+                )
+            }
+        }
         map.sweep_at = sweep_at;
+    }
+    if let Some(fb) = &mut map.fb {
+        fb.drawn_at((u32::from(inner.x) * cell_w, u32::from(inner.y) * cell_h));
     }
     if let Some(image) = &mut map.image {
         frame.render_stateful_widget(StatefulImage::default(), inner, image);
@@ -199,11 +233,11 @@ pub(super) fn drop_erase(buf: &mut ratatui::buffer::Buffer, area: Rect) {
 
 /// The legend under the card: what the map's marks and colors mean, in the open look. Each
 /// line fits the card's 30 columns.
-pub(super) fn legend_lines(app: &App, theme: Theme) -> Vec<Line<'static>> {
+pub(super) fn legend_lines(theme: Theme, radar: bool) -> Vec<Line<'static>> {
     let t = text(theme);
     let say = |s: String| Span::styled(s, t);
     let mark = |symbol: &'static str, c: Rgba<u8>| Span::styled(symbol, t.patch(Style::new().fg(Color::Rgb(c[0], c[1], c[2]))));
-    if app.ascii {
+    if radar {
         return vec![
             Line::styled("+ me   A: a node's initial", t),
             Line::styled("The selected node: its name", t),

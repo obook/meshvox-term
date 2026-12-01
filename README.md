@@ -90,6 +90,11 @@ The map looks best in a terminal that shows images with the Kitty, Sixel
 or iTerm2 protocol, like Konsole. Other terminals get a coarser picture
 made of half blocks.
 
+On the Linux console, the app draws the map on the framebuffer
+(`/dev/fb0`). Your user needs the video group for that: run
+`sudo usermod -aG video $USER`, then log in again. Without it, the app
+offers the radar of letters at start.
+
 ## Over USB
 
 MeshCore only, tested on a ThinkNode M1 with the Companion USB v1.18.0

@@ -12,6 +12,7 @@
 
 mod app;
 mod config;
+mod framebuffer;
 mod geo;
 mod history;
 mod map;
@@ -129,6 +130,24 @@ fn main() -> anyhow::Result<()> {
     (app.channels, app.names) = (names.channels, names.nodes);
     app.ascii = cli.console || is_console(std::env::var("TERM").ok().as_deref());
     let _ = TUI_LOG.set(std::fs::File::create(log_path())?);
+    // The Linux console shows the map on its framebuffer when the app may write it.
+    let fb = if app.ascii {
+        match framebuffer::Framebuffer::open() {
+            Ok(fb) => fb,
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                if !radar_anyway()? {
+                    return Ok(());
+                }
+                None
+            }
+            Err(e) => {
+                tracing::info!("map: /dev/fb0: {e}, letter radar");
+                None
+            }
+        }
+    } else {
+        None
+    };
     // A channel: the radio task sends its updates (FromRadio), the interface reads them.
     let (tx, rx) = std::sync::mpsc::channel();
     let cli_device = cli.device.clone();
@@ -167,13 +186,13 @@ fn main() -> anyhow::Result<()> {
         picker.protocol_type(),
         picker.font_size()
     );
-    // The radar of the Linux console needs no tiles: nothing is downloaded there.
-    let tiles = if app.ascii {
+    // The letter radar of the Linux console needs no tiles: nothing is downloaded then.
+    let tiles = if app.ascii && fb.is_none() {
         tiles::Tiles::offline(cli.tiles.dir())
     } else {
         tiles::Tiles::new(cli.tiles, cli.tiles.dir())
     };
-    let mut map = ui::MapState::new(picker, tiles);
+    let mut map = ui::MapState::new(picker, tiles, fb);
     let result = tui::run_tui(&mut terminal, &mut app, &mut map, &rx, &cmds, &names_path);
     ratatui::restore();
 
@@ -206,6 +225,19 @@ fn main() -> anyhow::Result<()> {
 /// TUI log, on the per-user tmpfs (private, cleared at logout).
 fn log_path() -> std::path::PathBuf {
     runtime_dir().join("meshvox-term.log")
+}
+
+/// On the Linux console, when the user may not write the framebuffer: say how to get the
+/// map, and ask whether to go on with the letter radar. Enter means yes; "n" quits.
+fn radar_anyway() -> std::io::Result<bool> {
+    eprint!(
+        "The map on the Linux console needs write access to /dev/fb0, given to the video group.\n\
+         Add yourself to it, then log out and back in:\n\n    sudo usermod -aG video $USER\n\n\
+         Continue with the letter radar instead of the map? [Y/n] "
+    );
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(!answer.trim().to_lowercase().starts_with('n'))
 }
 
 /// The Linux console, a terminal without a desktop: TERM is "linux" there.

@@ -42,6 +42,38 @@ fn cached_tiles_are_placed_and_missing_ones_stay_grey() {
 }
 
 #[test]
+fn a_missing_tile_shows_its_part_of_the_cached_tile_above() {
+    let dir = tempfile::tempdir().unwrap();
+    // Zoom 0: the world, red in its top left quarter, blue elsewhere.
+    let blue = Rgba([0, 0, 255, 255]);
+    let mut world = RgbaImage::from_pixel(256, 256, blue);
+    imageops::replace(&mut world, &RgbaImage::from_pixel(128, 128, RED), 0, 0);
+    std::fs::create_dir_all(dir.path().join("0/0")).unwrap();
+    world.save(dir.path().join("0/0/0.png")).unwrap();
+    let mut tiles = Tiles::offline(dir.path().into());
+    let img = compose(&world_z1(), 512, 512, &mut tiles, &[], Look::Plain);
+    assert_eq!(*img.get_pixel(100, 100), RED, "tile (1, 0, 0) is the red quarter, enlarged");
+    assert_eq!(*img.get_pixel(400, 100), blue, "tile (1, 1, 0) is a blue quarter");
+}
+
+#[test]
+fn downloading_counts_the_tiles_asked_and_not_arrived() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tiles = Tiles::offline(dir.path().into());
+    compose(&world_z1(), 512, 512, &mut tiles, &[], Look::Plain);
+    assert_eq!(tiles.downloading(), 0, "offline: nothing is downloaded");
+    let (tx, _rx) = mpsc::channel();
+    tiles.requests = Some(tx);
+    tiles.asked.clear();
+    compose(&world_z1(), 512, 512, &mut tiles, &[], Look::Plain);
+    assert_eq!(tiles.downloading(), 4, "the 4 tiles of zoom 1");
+    tiles.done_tx.send(((1, 0, 0), true)).unwrap();
+    tiles.done_tx.send(((1, 1, 0), false)).unwrap();
+    tiles.poll();
+    assert_eq!(tiles.downloading(), 2, "one arrived, one failed");
+}
+
+#[test]
 fn the_plain_look_keeps_osm_colors_without_overlays() {
     let dir = tempfile::tempdir().unwrap();
     red_tile(dir.path(), 1, 0, 0);

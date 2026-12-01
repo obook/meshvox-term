@@ -71,6 +71,9 @@ pub const TILE_MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
 pub const TILE_RETRY: Duration = Duration::from_secs(60);
 /// shortcut: decoded tiles kept in memory; the cache is simply emptied past this.
 pub const TILES_IN_MEMORY: usize = 512;
+/// A missing tile is drawn from a cached tile up to this many zoom levels above it, until
+/// it arrives.
+pub const TILE_PARENT_LEVELS: u8 = 4;
 
 // ===============================================================
 //  DISPLAY

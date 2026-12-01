@@ -32,6 +32,7 @@ fn screen_with(app: &App, theme: Theme) -> String {
     let mut map = MapState::new(
         ratatui_image::picker::Picker::halfblocks(),
         crate::tiles::Tiles::offline(dir.path().into()),
+        None,
     );
     render(|f| draw(f, app, &mut map, theme))
 }
@@ -218,6 +219,7 @@ fn my_messages_lie_on_a_band() {
         let mut map = MapState::new(
             ratatui_image::picker::Picker::halfblocks(),
             crate::tiles::Tiles::offline(dir.path().into()),
+            None,
         );
         let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
         terminal.draw(|f| draw(f, &app, &mut map, theme)).unwrap();
@@ -336,6 +338,7 @@ fn a_name_with_an_emoji_keeps_the_columns_aligned() {
     let mut map = MapState::new(
         ratatui_image::picker::Picker::halfblocks(),
         crate::tiles::Tiles::offline(dir.path().into()),
+        None,
     );
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     terminal
@@ -883,6 +886,7 @@ fn the_map_panel_reports_its_size_in_pixels() {
     let mut map = MapState::new(
         ratatui_image::picker::Picker::halfblocks(),
         crate::tiles::Tiles::offline(dir.path().into()),
+        None,
     );
     assert_eq!(map.size_px(), None);
     let mut app = App::new("x", vec![]);
@@ -976,6 +980,7 @@ fn is_bold(app: &App, theme: Theme, text: &str) -> bool {
     let mut map = MapState::new(
         ratatui_image::picker::Picker::halfblocks(),
         crate::tiles::Tiles::offline(dir.path().into()),
+        None,
     );
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
     terminal.draw(|f| draw(f, app, &mut map, theme)).unwrap();
