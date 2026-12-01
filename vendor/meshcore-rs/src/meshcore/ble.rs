@@ -13,6 +13,19 @@ use uuid::Uuid;
 // MeshCore BLE service and characteristic UUIDs
 // These are the standard UUIDs used by MeshCore devices
 const MESHCORE_SERVICE_UUID: Uuid = Uuid::from_u128(0x6e400001_b5a3_f393_e0a9_e50e24dcca9e);
+
+/// The scan for MeshCore radios. Patched for meshvox-term: Windows checks the service against
+/// the advert alone, where the radio may not put it, so it scans for everything there; the
+/// name or the address picks the radio.
+fn scan_filter() -> ScanFilter {
+    if cfg!(target_os = "linux") {
+        ScanFilter {
+            services: vec![MESHCORE_SERVICE_UUID],
+        }
+    } else {
+        ScanFilter::default()
+    }
+}
 const MESHCORE_TX_CHAR_UUID: Uuid = Uuid::from_u128(0x6e400002_b5a3_f393_e0a9_e50e24dcca9e);
 const MESHCORE_RX_CHAR_UUID: Uuid = Uuid::from_u128(0x6e400003_b5a3_f393_e0a9_e50e24dcca9e);
 
@@ -90,9 +103,7 @@ impl MeshCore {
         // scan from a sender that left one running.
         let _ = adapter.stop_scan().await;
         adapter
-            .start_scan(ScanFilter {
-                services: vec![MESHCORE_SERVICE_UUID],
-            })
+            .start_scan(scan_filter())
             .await
             .map_err(|e| Error::connection(format!("Failed to start BLE scan: {}", e)))?;
 
@@ -105,7 +116,10 @@ impl MeshCore {
                 if let CentralEvent::DeviceDiscovered(id) = event {
                     if let Ok(peripheral) = adapter.peripheral(&id).await {
                         if let Ok(Some(props)) = peripheral.properties().await {
-                            if let Some(name) = &props.local_name {
+                            // An unfiltered scan (outside Linux) also hears other devices.
+                            if let Some(name) = props.local_name.as_ref().filter(|n| {
+                                cfg!(target_os = "linux") || n.starts_with("MeshCore-")
+                            }) {
                                 discovered_meshcore_radios.push(name.clone());
                             }
                         }
@@ -233,9 +247,7 @@ impl MeshCore {
         // scan from a sender that left one running.
         let _ = adapter.stop_scan().await;
         adapter
-            .start_scan(ScanFilter {
-                services: vec![MESHCORE_SERVICE_UUID],
-            })
+            .start_scan(scan_filter())
             .await
             .map_err(|e| Error::connection(format!("Failed to start BLE scan: {}", e)))?;
 

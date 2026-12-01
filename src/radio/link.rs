@@ -75,6 +75,17 @@ pub async fn candidates(device: Option<&str>) -> anyhow::Result<Vec<Candidate>> 
     Ok(list)
 }
 
+/// A scan for `services`. BlueZ checks them against the advert and the scan response
+/// merged; Windows against the advert alone, where a MeshCore radio may not put its
+/// service, so it scans for everything there and classify() keeps the radios.
+fn scan_filter(services: Vec<Uuid>) -> ScanFilter {
+    if cfg!(target_os = "linux") {
+        ScanFilter { services }
+    } else {
+        ScanFilter::default()
+    }
+}
+
 /// Name, address and advertised services of every radio BlueZ knows after a scan for
 /// either service, through the process-wide BLE manager.
 async fn scan() -> anyhow::Result<Vec<(Option<String>, String, Vec<Uuid>)>> {
@@ -89,9 +100,7 @@ async fn scan() -> anyhow::Result<Vec<(Option<String>, String, Vec<Uuid>)>> {
     // one running.
     let _ = adapter.stop_scan().await;
     adapter
-        .start_scan(ScanFilter {
-            services: vec![MESHCORE_SERVICE, MESHTASTIC_SERVICE],
-        })
+        .start_scan(scan_filter(vec![MESHCORE_SERVICE, MESHTASTIC_SERVICE]))
         .await
         .map_err(|e| anyhow::anyhow!("Failed to start BLE scan: {e}"))?;
     tokio::time::sleep(SCAN_TIME).await;
@@ -102,6 +111,7 @@ async fn scan() -> anyhow::Result<Vec<(Option<String>, String, Vec<Uuid>)>> {
             found.push((props.local_name, props.address.to_string(), props.services));
         }
     }
+    tracing::info!("BLE scan: {} devices heard", found.len());
     Ok(found)
 }
 

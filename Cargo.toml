@@ -61,7 +61,9 @@ tempfile = "3"
 # in src/reader.rs, the custom variables read in the firmware's "name:value,..." form, and
 # an exported contact given as a meshcore:// link of its bytes (it was read as text);
 # in src/parsing.rs, the path hash mode read from the device info; in
-# src/meshcore/serial.rs, DTR raised once the port opens (Windows leaves it down).
+# src/meshcore/serial.rs, DTR raised once the port opens (Windows leaves it down); and in
+# src/meshcore/ble.rs, no service filter on the scans outside Linux (Windows checks it
+# against the advert alone).
 [patch.crates-io]
 meshcore-rs = { path = "vendor/meshcore-rs" }
 
