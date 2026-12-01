@@ -51,11 +51,11 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
             Style::new().fg(Color::Yellow),
         ),
         (Theme::Normal, None, Link::Waiting(at)) => Span::styled(
-            format!("No radio reached (is a phone connected to it?) - next try in {} s", secs_until(*at)),
+            format!("No radio reached (is a phone connected to it?) - next try in {} s {}", secs_until(*at), spinner()),
             Style::new().fg(Color::Yellow),
         ),
         (Theme::Normal, None, Link::Lost(reason)) => Span::styled(
-            format!("Link lost: {reason} - retrying"),
+            format!("Link lost: {reason} - retrying {}", spinner()),
             Style::new().fg(Color::Yellow),
         ),
         (Theme::Hacker, None, Link::Connected(name)) => {
@@ -84,11 +84,11 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
             strong(theme),
         ),
         (Theme::Hacker, None, Link::Waiting(at)) => Span::styled(
-            format!(">> NO RADIO REACHED :: IS A PHONE CONNECTED TO IT? :: RETRY IN {} S", secs_until(*at)),
+            format!(">> NO RADIO REACHED :: IS A PHONE CONNECTED TO IT? :: RETRY IN {} S {}", secs_until(*at), spinner()),
             strong(theme),
         ),
         (Theme::Hacker, None, Link::Lost(reason)) => Span::styled(
-            format!(">> LINK LOST :: {reason} :: RETRYING"),
+            format!(">> LINK LOST :: {reason} :: RETRYING {}", spinner()),
             strong(theme),
         ),
     };
@@ -102,19 +102,12 @@ pub(super) fn draw_header(frame: &mut Frame, app: &App, area: Rect, theme: Theme
             ),
         ]),
     };
-    let block = match theme {
-        Theme::Normal => panel(
-            theme,
-            app.ascii,
-            false,
-            "meshvox-term  for MeshCore companion and Meshtastic radios",
-        ),
-        Theme::Hacker => {
-            let clock = chrono::Local::now().format(" %H:%M:%S ").to_string();
-            panel(theme, app.ascii, false, "MESHVOX-TERM")
-                .title(Line::styled(clock, text(theme)).right_aligned())
-        }
+    let title = match theme {
+        Theme::Normal => "meshvox-term  for MeshCore companion and Meshtastic radios",
+        Theme::Hacker => "MESHVOX-TERM",
     };
+    let clock = chrono::Local::now().format(" %H:%M:%S ").to_string();
+    let block = panel(theme, app.ascii, false, title).title(Line::styled(clock, text(theme)).right_aligned());
     frame.render_widget(Paragraph::new(line).block(block), area);
 }
 

@@ -115,8 +115,12 @@ fn banner_tells_each_step_of_the_search() {
     assert!(normal(&app).contains("Opening /dev/ttyACM0 (USB)"));
     app.link = Link::Waiting(std::time::Instant::now() + std::time::Duration::from_millis(4500));
     let s = normal(&app);
-    assert!(s.contains("No radio reached (is a phone connected to it?) - next try in 5 s"), "{s}");
-    assert!(screen(&app).contains(":: RETRY IN 5 S"));
+    let spins = |s: &str, text: &str| ['|', '/', '-', '\\'].iter().any(|c| s.contains(&format!("{text} {c}")));
+    assert!(spins(&s, "No radio reached (is a phone connected to it?) - next try in 5 s"), "{s}");
+    assert!(spins(&screen(&app), ":: RETRY IN 5 S"));
+    app.link = Link::Lost("timeout".into());
+    assert!(spins(&normal(&app), "Link lost: timeout - retrying"));
+    assert!(spins(&screen(&app), ">> LINK LOST :: timeout :: RETRYING"));
 }
 
 #[test]
@@ -512,6 +516,10 @@ fn card_helpers() {
 fn normal_banner_is_plain_english() {
     let mut app = App::new("MeshCore-bbok", vec![]);
     let s = normal(&app);
+    // The clock, up right, as in the Hacker look.
+    let top = s.lines().next().unwrap_or_default();
+    let is_time = |w: &str| w.len() == 8 && w.as_bytes()[2] == b':' && w.as_bytes()[5] == b':';
+    assert!(top.split_whitespace().any(is_time), "{top}");
     let spins = ['|', '/', '-', '\\'].iter().any(|c| s.contains(&format!("Trying MeshCore-bbok over Bluetooth {c} (is a phone")));
     assert!(spins, "a turning bar while searching: {s}");
     app.apply(FromRadio::Link(Link::Connected("MeshCore-bbok".into())));
