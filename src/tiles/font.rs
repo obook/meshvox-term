@@ -109,6 +109,11 @@ pub(super) fn smooth_width(text: &str) -> i64 {
     text.chars().map(|c| f.h_advance(f.glyph_id(c))).sum::<f32>().ceil() as i64
 }
 
+/// Whether the smooth font draws `c` (it has no emoji).
+pub(super) fn smooth_has(c: char) -> bool {
+    smooth().glyph_id(c).0 != 0
+}
+
 /// Height of a line in the smooth font, in pixels.
 pub(super) fn smooth_height() -> i64 {
     let f = smooth();

@@ -6,6 +6,7 @@
 //! Licence: GPL-3.0
 
 use super::compose::*;
+use super::font::smooth_has;
 use super::icons::*;
 use super::*;
 use crate::map::MapView;
@@ -215,9 +216,14 @@ fn the_hacker_label_says_who_and_when() {
     node.age_mins = Some(90);
     assert_eq!(
         data_block(&node, true),
-        ["CAF  RELAIS DE L", "RPT FLOOD", "HEARD 1H"],
-        "capitals the font has, 16 at most"
+        ["CAFE RELAIS DE LA COTE DARGENT", "RPT FLOOD", "HEARD 1H"],
+        "the whole name, in the capitals the font has, accents dropped"
     );
+}
+
+#[test]
+fn the_normal_label_skips_the_emoji_the_font_lacks() {
+    assert!(smooth_has('é') && smooth_has(' ') && !smooth_has('🌊'));
 }
 
 #[test]

@@ -10,7 +10,7 @@
 
 use image::{imageops, Rgba, RgbaImage};
 
-use super::font::{draw_smooth_at, draw_text_at, glyph, smooth_height, smooth_width, CHAR_PX, TEXT_PX};
+use super::font::{draw_smooth_at, draw_text_at, glyph, smooth_has, smooth_height, smooth_width, CHAR_PX, TEXT_PX};
 use super::icons::{draw_icon, Icon, ICON_HALF, PIN_HEAD, PIN_RED};
 use crate::radio::NodeKind;
 use super::Tiles;
@@ -236,8 +236,6 @@ pub(super) fn circle(img: &mut RgbaImage, cx: i64, cy: i64, r: i64, color: Rgba<
 
 /// Distance from a target to its label, along both axes.
 const LEADER_PX: i64 = 22;
-/// Longer names are cut on the map; the card has them whole.
-const LABEL_CHARS: usize = 16;
 
 /// The radar sweep: one turn in SWEEP_STEPS positions.
 pub const SWEEP_STEPS: u32 = 60;
@@ -358,7 +356,9 @@ fn labels(
         let color = color(icon, selected);
         let mut lines = data_block(icon, selected);
         if smooth {
-            lines[0] = icon.name.chars().take(LABEL_CHARS).collect::<String>().trim().to_string();
+            // DejaVu has no emoji: they would show as empty boxes.
+            let name: String = icon.name.chars().filter(|&c| smooth_has(c)).collect();
+            lines[0] = name.split_whitespace().collect::<Vec<_>>().join(" ");
         }
         let width = lines
             .iter()
@@ -404,11 +404,12 @@ pub(super) fn data_block(icon: &Icon, selected: bool) -> Vec<String> {
     let name: String = icon
         .name
         .chars()
-        .map(|c| c.to_ascii_uppercase())
+        .flat_map(char::to_uppercase)
+        .map(base_letter)
         .filter(|c| *c == ' ' || glyph(*c).is_some())
-        .take(LABEL_CHARS)
         .collect();
-    let mut lines = vec![name.trim().to_string()];
+    // A dropped emoji leaves no double space.
+    let mut lines = vec![name.split_whitespace().collect::<Vec<_>>().join(" ")];
     if selected {
         let kind = match icon.kind {
             NodeKind::Chat => "CLI",
@@ -432,6 +433,22 @@ pub(super) fn data_block(icon: &Icon, selected: bool) -> Vec<String> {
         lines.push(format!("HEARD {heard}"));
     }
     lines
+}
+
+/// The plain letter of an accented capital, for the pixel font, which has no accents: a name
+/// keeps all its letters ("RÉSEAU" shows as "RESEAU", not "RSEAU").
+fn base_letter(c: char) -> char {
+    match c {
+        'À'..='Å' => 'A',
+        'Ç' => 'C',
+        'È'..='Ë' => 'E',
+        'Ì'..='Ï' => 'I',
+        'Ñ' => 'N',
+        'Ò'..='Ö' | 'Ø' => 'O',
+        'Ù'..='Ü' => 'U',
+        'Ý' | 'Ÿ' => 'Y',
+        _ => c,
+    }
 }
 
 fn overlap(a: Area, b: Area) -> bool {
