@@ -188,7 +188,7 @@ fn a_sender_name_has_the_color_of_its_map_marker() {
     let app = App::new("x", vec![]);
     let from = |from: &str, outgoing: bool| Msg { from: from.into(), outgoing, ack: None, ..sent("hi") };
     let name_fg = |msg: &Msg, theme| {
-        let [head, _] = conversation::thread_line(&app, msg, "bbok", 80, theme);
+        let [head, _] = conversation::thread_line(&app, msg, "bbok", theme);
         let name = if msg.outgoing { "bbok" } else { msg.from.as_str() };
         head.spans.iter().find(|s| s.content.contains(name)).and_then(|s| s.style.fg)
     };
@@ -199,18 +199,40 @@ fn a_sender_name_has_the_color_of_its_map_marker() {
 }
 
 #[test]
-fn my_messages_are_right_aligned() {
+fn my_messages_have_a_bar_on_the_left() {
     let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, ..sent("hello") })]);
     app.chat = "public".into();
     for s in [normal(&app), screen(&app)] {
-        // My name and text end against the right border, the other's do not; my time stays on the left.
-        let at_right = |text: &str| s.lines().find(|l| l.trim_end_matches(['│', '|']).ends_with(text));
-        assert!(at_right("hello").is_some(), "{s}");
-        let mine = at_right(" me").or(at_right("<me>")).unwrap_or_else(|| panic!("{s}"));
-        // The time depends on the machine's time zone.
-        let time = hhmm(0);
-        assert!(mine.contains(&format!("│{time} ")) || mine.contains(&format!("│[{time}] ")), "{s}");
-        assert!(at_right("bonjour").is_none() && at_right("Bob").is_none() && at_right("<Bob>").is_none(), "{s}");
+        // Mine: the bar in the margin, on both lines. The other's: a blank margin.
+        assert!(below(&s, "│▌ ", "│▌ > hello"), "{s}");
+        assert!(s.contains("│  > bonjour"), "{s}");
+    }
+}
+
+#[test]
+fn my_messages_lie_on_a_band() {
+    let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, ..sent("hello") })]);
+    app.chat = "public".into();
+    for theme in [Theme::Normal, Theme::Hacker] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut map = MapState::new(
+            ratatui_image::picker::Picker::halfblocks(),
+            crate::tiles::Tiles::offline(dir.path().into()),
+        );
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
+        terminal.draw(|f| draw(f, &app, &mut map, theme)).unwrap();
+        let buf = terminal.backend().buffer();
+        let row = |text: &str| {
+            (0..30)
+                .find(|&y| (0..100).map(|x| buf[(x, y)].symbol()).collect::<String>().contains(text))
+                .unwrap()
+        };
+        // Across the whole panel, up to its right border, on both lines of my message only.
+        let bg = |y| buf[(97, y)].bg;
+        let band = bg(row("> hello"));
+        assert_eq!(bg(row("> hello") - 1), band, "{theme:?}");
+        assert_ne!(bg(row("> bonjour")), band, "{theme:?}");
+        assert_ne!(bg(row("> bonjour") - 1), band, "{theme:?}");
     }
 }
 

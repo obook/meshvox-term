@@ -31,14 +31,8 @@ fn sender_color(name: &str) -> Color {
 
 /// One message of the thread on two lines: time and sender, then the text with how far a
 /// message I sent went: one tick when sent, two when received or repeated (with the count),
-/// as in MeshVox.
-pub(super) fn thread_line<'a>(
-    app: &App,
-    msg: &'a Msg,
-    me: &str,
-    width: usize,
-    theme: Theme,
-) -> [Line<'a>; 2] {
+/// as in MeshVox. A bar in the left margin marks my messages.
+pub(super) fn thread_line<'a>(app: &App, msg: &'a Msg, me: &str, theme: Theme) -> [Line<'a>; 2] {
     let time = hhmm(msg.ts);
     let from = if msg.outgoing { me } else { &msg.from };
     let from = ascii_safe(from, app.ascii);
@@ -82,13 +76,15 @@ pub(super) fn thread_line<'a>(
         line.push_span(Span::raw("  "));
         line.push_span(Span::styled(tag, style));
     }
-    // Mine on the right, as in a phone's messaging app, the time (the first span) kept on
-    // the left.
-    if msg.outgoing {
-        let pad = width.saturating_sub(head.width());
-        head.spans.insert(1, Span::raw(" ".repeat(pad)));
-        line = line.right_aligned();
-    }
+    // Every message gets the margin, so all texts start in the same column.
+    let margin = if !msg.outgoing {
+        Span::raw("  ")
+    } else {
+        let bar = if app.ascii { "| " } else { "\u{258c} " };
+        Span::styled(bar, strong(theme))
+    };
+    head.spans.insert(0, margin.clone());
+    line.spans.insert(0, margin);
     [head, line]
 }
 
@@ -110,25 +106,39 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
     frame.render_widget(block, area);
     let [thread_area, input_area] =
         Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
-    let width = usize::from(thread_area.width);
 
     let me = my_handle(app);
-    let lines: Vec<Line> = app
-        .thread()
-        .into_iter()
-        .flat_map(|m| thread_line(app, m, &me, width, theme))
-        .collect();
-    let thread = Paragraph::new(lines)
-        .style(text(theme))
-        .wrap(Wrap { trim: false });
-    let hidden_above = thread
-        .line_count(thread_area.width)
-        .saturating_sub(usize::from(thread_area.height));
+    let wrap = Wrap { trim: false };
+    let mut lines = Vec::new();
+    // The thread rows each of my messages takes once wrapped, to lay a band under them.
+    let mut mine = Vec::new();
+    let mut rows = 0;
+    for m in app.thread() {
+        let msg = thread_line(app, m, &me, theme);
+        let n = Paragraph::new(msg.to_vec()).wrap(wrap).line_count(thread_area.width);
+        if m.outgoing {
+            mine.push(rows..rows + n);
+        }
+        rows += n;
+        lines.extend(msg);
+    }
+    let thread = Paragraph::new(lines).style(text(theme)).wrap(wrap);
+    let hidden_above = rows.saturating_sub(usize::from(thread_area.height));
     let top = hidden_above - app.scroll.min(hidden_above);
     frame.render_widget(
         thread.scroll((u16::try_from(top).unwrap_or(u16::MAX), 0)),
         thread_area,
     );
+    let band = Style::new().bg(match theme {
+        Theme::Normal => Color::Rgb(15, 55, 60),
+        Theme::Hacker => Color::Rgb(0, 50, 15),
+    });
+    for y in 0..thread_area.height {
+        if mine.iter().any(|r| r.contains(&(top + usize::from(y)))) {
+            let row = Rect { y: thread_area.y + y, height: 1, ..thread_area };
+            frame.buffer_mut().set_style(row, band);
+        }
+    }
 
     let (prompt, cursor) = match theme {
         Theme::Normal => ("> ", "_"),
