@@ -159,15 +159,20 @@ channel, contact, path and repeater items above follow it too.
 - [x] LICENSE file (GPL-3.0)
 - [x] MeshCore protocol notes, from the MeshVox app:
   [docs/meshcore-protocol.md](docs/meshcore-protocol.md)
-- [ ] Offer our Bluetooth fixes to the meshcore-rs project, so `vendor/`
-  can go
+- [ ] Offer our Bluetooth fixes to the meshcore-rs project, and the
+  Windows GATT cache fix to btleplug, so `vendor/` can go
 - [x] Tag v0.1.0 and release notes
 - [x] Tag v0.2.0 and release notes
 - [x] GitHub Actions CI: tests and clippy
 
 ## Known small debts
 
-- [ ] The M5's position is read only at connect: it does not follow a move
+- [ ] The M5's position is read only at connect: it does not follow a move.
+  PR #12 sent AppStart at each 15 s check and passed its position on as
+  `FromRadio::SelfPos`; it now conflicts with `session.rs`. Redo it from
+  main with the AppStart call alone (`read_card()` also asks the device
+  info and custom variables, too much every 15 s), then try it on a radio
+  that moves with a GPS fix
 - [ ] Tiles that left the view stay in the download queue
 - [ ] Guest login replies do not name the node: one ping at a time
 - [ ] Maximum contact count not shown: meshcore-rs caps the firmware's
