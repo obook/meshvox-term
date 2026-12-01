@@ -87,6 +87,8 @@ pub enum FromRadio {
     /// The names of the radio's channels, by conversation key.
     Channels(HashMap<String, String>),
     Record(Record),
+    /// The messages of this conversation are erased from the history.
+    Deleted(String),
     /// The radio did not take the message: `conv` and `text` let the UI give it back.
     SendFailed {
         conv: String,
@@ -178,6 +180,10 @@ pub enum ToRadio {
     Pair,
     /// The PIN typed for the pairing; None cancels it.
     Pin(Option<u32>),
+    /// Join the public hashtag channel named here ("#test") in a free slot (MeshCore).
+    AddChannel(String),
+    /// Erase a conversation from the history; a MeshCore channel leaves the radio first.
+    Delete(String),
 }
 
 /// Outcome of a ping (status request).
@@ -222,6 +228,8 @@ impl ToRadio {
             ToRadio::Set(_) | ToRadio::MapUpload => return FromRadio::Done(Some(error)),
             ToRadio::Refresh => return FromRadio::Notice(format!("Refresh failed: {error}")),
             ToRadio::Pair | ToRadio::Pin(_) => return FromRadio::Pairing(Pairing::Failed(error)),
+            ToRadio::AddChannel(name) => return FromRadio::Notice(format!("{name} not added: {error}")),
+            ToRadio::Delete(_) => return FromRadio::Notice(format!("Not deleted: {error}")),
         };
         FromRadio::SendFailed { conv, text, error }
     }

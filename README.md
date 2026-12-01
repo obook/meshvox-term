@@ -164,6 +164,14 @@ Keys:
   (Contacts); in the input line, send
 - Esc or Tab: leave the input line
 - PgUp and PgDn: scroll the conversation
+- `n` in the Chats tab (MeshCore): join a hashtag channel. Type its name,
+  with or without `#` (`test` and `#test` are the same channel, `#test`),
+  then Enter; Esc cancels. Everyone who types the same name, with the same
+  case, is in the same channel
+- `d` or Delete in the Chats tab: delete the open conversation, after `y`
+  in the panel that asks (any other key keeps it). Its messages are erased
+  from the history, and a MeshCore channel also leaves the radio. The
+  public channel stays
 - Arrows: pan the map; `+` and `-`: zoom; `[` and `]`: previous or next
   node (Map)
 - `p`: ping the selected node (MeshCore repeater or room), or trace the

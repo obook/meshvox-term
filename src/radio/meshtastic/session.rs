@@ -434,6 +434,13 @@ impl Live {
             ToRadio::Reboot => anyhow::bail!("reboot is MeshCore only"),
             ToRadio::Set(_) => anyhow::bail!("settings are MeshCore only"),
             ToRadio::MapUpload => anyhow::bail!("map.meshcore.io is MeshCore only"),
+            ToRadio::AddChannel(_) => anyhow::bail!("channels are MeshCore only"),
+            // The radio's channels stay: only the history forgets.
+            ToRadio::Delete(conv) => {
+                crate::history::forget(history, conv)?;
+                let _ = tx.send(FromRadio::Deleted(conv.clone()));
+                Ok(())
+            }
             ToRadio::Refresh => {
                 // The node database is kept up to date from the radio's packets: show it again.
                 self.send_nodes(tx);

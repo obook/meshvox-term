@@ -671,6 +671,24 @@ fn my_radio_row_in_both_looks() {
 }
 
 #[test]
+fn chats_panels_ask_for_a_channel_name_and_before_a_delete() {
+    let mut app = App::new("x", vec![]);
+    app.new_channel = Some("test".into());
+    let s = normal(&app);
+    for want in ["New channel", "Name: #test_", "Enter join", "Esc cancel"] {
+        assert!(s.contains(want), "{want} missing in\n{s}");
+    }
+    assert!(!s.contains("quit"), "{s}");
+    app.new_channel = None;
+    app.channels.insert("channel:2".into(), "#test".into());
+    app.delete = Some("channel:2".into());
+    let s = screen(&app);
+    for want in ["[ PURGE ]", "Delete # test?", "Erases its messages; the radio leaves it.", "[Y] CONFIRM"] {
+        assert!(s.contains(want), "{want} missing in\n{s}");
+    }
+}
+
+#[test]
 fn footer_lists_the_keys() {
     let mut app = App::new("x", vec![]);
     assert!(screen(&app).contains("[1-4] TABS"));

@@ -29,9 +29,13 @@ one step at a time.
   conversation list apart from the contact list
 - [x] Online nodes (heard in the last hour) in bold, as in MeshVox
 - [ ] Chats: filters (all, unread, channels, direct) and search
-- [ ] Private and hashtag channels: list, join, create, rename, share as
-  `meshcore://channel/add?...` links; a hashtag channel's key comes from
-  its name
+- [x] Hashtag channels: join (key `n`, `#` optional) and leave; the key
+  comes from the name; the radio's channels are listed before their first
+  message
+- [x] Delete a conversation (key `d`, confirmed with `y`): its messages
+  leave the history
+- [ ] Private channels: create, rename, share as
+  `meshcore://channel/add?...` links
 - [x] Contacts: filters (contacts, favorites, repeaters, all) and online
   counts; favorites read from the radio
 - [ ] Contacts: set or clear a favorite (needs reading one contact by key

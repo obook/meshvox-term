@@ -107,6 +107,13 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
     let arrows = if app.ascii { "up/down" } else { "↑↓" };
     let sideways = if app.ascii { "left/right" } else { "←→" };
     let mut keys = match (app.tab, app.typing) {
+        (Tab::Chats, _) if app.new_channel.is_some() => vec![
+            ("Enter", "join", "JOIN"),
+            ("Esc", "cancel", "ABORT"),
+        ],
+        (Tab::Chats, _) if app.delete.is_some() => {
+            vec![("y", "delete", "CONFIRM"), ("other key", "keep", "ABORT")]
+        }
         (Tab::Chats, true) => vec![
             ("Enter", "send", "TRANSMIT"),
             ("Esc", "leave input", "ABORT"),
@@ -116,6 +123,8 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             (arrows, "chat", "CHANNEL"),
             ("Enter", "write", "COMPOSE"),
             ("PgUp/PgDn", "scroll", "SCROLLBACK"),
+            ("n", "new channel", "JOIN"),
+            ("d", "delete", "PURGE"),
         ],
         (Tab::Contacts, _) => vec![
             (arrows, "move", "SELECT"),
@@ -152,7 +161,8 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
         ],
         (Tab::Device, _) => vec![(":", "commands", "CONSOLE"), ("p", "pair", "PAIR")],
     };
-    if !app.typing && !app.console && !matches!(app.pairing, Some(Pairing::Pin(_))) {
+    let panel_open = app.new_channel.is_some() || app.delete.is_some();
+    if !app.typing && !app.console && !panel_open && !matches!(app.pairing, Some(Pairing::Pin(_))) {
         keys.extend([("1-4", "tabs", "TABS"), ("q", "quit", "EXIT")]);
     }
     keys

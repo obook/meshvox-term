@@ -18,8 +18,8 @@ use meshcore_rs::MeshCore;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert::{
-    change_frame, channel_conv, channel_msg, channel_tag, contact_msg, group_text, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
-    my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
+    change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
+    hashtag_key, my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
 };
 use super::link::now;
 use super::ping::ping;
@@ -55,7 +55,7 @@ pub(super) async fn session(
     let mut names = contacts(radio, tx).await?;
     drain(radio, history, tx, &names).await?;
     // Names and repeat counts are a comfort: a radio that does not give its channels still works.
-    let secrets = channels(radio, tx).await.unwrap_or_else(|e| {
+    let mut secrets = channels(radio, tx).await.unwrap_or_else(|e| {
         tracing::info!("channels: {e}");
         HashMap::new()
     });
@@ -108,6 +108,12 @@ pub(super) async fn session(
                         }
                         Err(e) => cmd.failed(format!("{e:#}")),
                     });
+                    continue;
+                }
+                if let ToRadio::AddChannel(_) | ToRadio::Delete(_) = &cmd {
+                    if let Err(e) = edit_chats(radio, history, tx, &cmd, &mut secrets).await {
+                        let _ = tx.send(cmd.failed(format!("{e:#}")));
+                    }
                     continue;
                 }
                 if let Err(e) = send(radio, history, tx, &cmd, &mut ours).await {
@@ -298,6 +304,42 @@ async fn channels(radio: &MeshCore, tx: &Sender<FromRadio>) -> anyhow::Result<Ha
     Ok(secrets)
 }
 
+/// Join a hashtag channel, or delete a conversation: a channel leaves the radio before its
+/// messages leave the history. `secrets` and the UI's names follow the radio's channels.
+async fn edit_chats(
+    radio: &MeshCore,
+    history: &Path,
+    tx: &Sender<FromRadio>,
+    cmd: &ToRadio,
+    secrets: &mut HashMap<u8, [u8; 16]>,
+) -> anyhow::Result<()> {
+    match cmd {
+        ToRadio::AddChannel(name) => {
+            // Slot 0 is always there: an empty map means the slots were not read, and every
+            // one would look free.
+            anyhow::ensure!(!secrets.is_empty(), "the radio's channels could not be read");
+            let dev = radio.commands().lock().await.send_device_query().await?;
+            let idx = (1..dev.max_channels.unwrap_or(0))
+                .find(|i| !secrets.contains_key(i))
+                .ok_or_else(|| anyhow::anyhow!("no free channel slot on the radio"))?;
+            let key = hashtag_key(name.trim_start_matches('#'));
+            radio.commands().lock().await.set_channel(idx, name, &key).await?;
+            *secrets = channels(radio, tx).await?;
+        }
+        ToRadio::Delete(conv) => {
+            if let Some(idx) = channel_index(conv) {
+                // The firmware cannot delete a channel: an empty name and a zero key free the slot.
+                radio.commands().lock().await.set_channel(idx, "", &[0; 16]).await?;
+                *secrets = channels(radio, tx).await?;
+            }
+            history::forget(history, conv)?;
+            let _ = tx.send(FromRadio::Deleted(conv.clone()));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Count a repeat when a packet the radio heard is one of my channel messages, relayed.
 fn heard(
     log: &LogData,
@@ -406,7 +448,13 @@ pub(super) async fn send(
         }
         // Ping and Refresh: handled by the session loop; Pair: ends the session; Pin: only
         // while pairing.
-        ToRadio::Ping { .. } | ToRadio::Refresh | ToRadio::Pair | ToRadio::Pin(_) => return Ok(()),
+        // AddChannel and Delete: edit_chats().
+        ToRadio::Ping { .. }
+        | ToRadio::Refresh
+        | ToRadio::Pair
+        | ToRadio::Pin(_)
+        | ToRadio::AddChannel(_)
+        | ToRadio::Delete(_) => return Ok(()),
         ToRadio::Set(change) => {
             set(radio, change).await?;
             let _ = tx.send(FromRadio::Done(None));

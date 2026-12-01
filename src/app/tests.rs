@@ -109,6 +109,71 @@ fn a_channel_shows_its_name_from_the_radio() {
 }
 
 #[test]
+fn a_channel_on_the_radio_is_listed_before_its_first_message() {
+    let mut app = App::new("x", vec![]);
+    app.apply(FromRadio::Channels(HashMap::from([("channel:3".into(), "#test".into())])));
+    assert_eq!(chat_labels(&app), ["# Public", "# test"]);
+    // Another radio: its channels are not this one's.
+    app.apply(FromRadio::Firmware(Firmware::Meshtastic));
+    assert_eq!(chat_labels(&app), ["# Public"]);
+}
+
+#[test]
+fn key_n_joins_a_hashtag_channel_with_or_without_its_hash() {
+    let mut app = connected();
+    app.typing = false;
+    app.channels.insert("channel:1".into(), "#bordeaux".into());
+    for (typed, sent) in [("test", "#test"), ("#Test ", "#Test")] {
+        press(&mut app, KeyCode::Char('n'));
+        type_text(&mut app, typed);
+        assert_eq!(press(&mut app, KeyCode::Enter), Some(ToRadio::AddChannel(sent.into())));
+        assert_eq!(app.new_channel, None);
+    }
+    // Enter on an empty name keeps the panel; the keys go to it, not to the tabs.
+    press(&mut app, KeyCode::Char('n'));
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    press(&mut app, KeyCode::Char('4'));
+    assert_eq!((app.tab, app.new_channel.as_deref()), (Tab::Chats, Some("4")));
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.new_channel, None);
+    // 31 bytes at most, "#" included.
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, &"a".repeat(40));
+    assert_eq!(app.new_channel.as_deref().map(str::len), Some(30));
+    press(&mut app, KeyCode::Esc);
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "bordeaux");
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert_eq!(app.notice.as_deref(), Some("#bordeaux is already on the radio"));
+    app.apply(FromRadio::Link(Link::Lost("x".into())));
+    press(&mut app, KeyCode::Char('n'));
+    type_text(&mut app, "test");
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert_eq!(app.notice.as_deref(), Some("Not connected, channel not added"));
+}
+
+#[test]
+fn key_d_deletes_the_open_conversation_after_a_yes() {
+    let mut app = connected();
+    app.typing = false;
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.delete, None);
+    assert_eq!(app.notice.as_deref(), Some("The public channel cannot be deleted"));
+    app.apply(FromRadio::Record(incoming(ALICE, "hi")));
+    app.chat = ALICE.into();
+    press(&mut app, KeyCode::Char('d'));
+    assert_eq!(app.delete.as_deref(), Some(ALICE));
+    // Any other key keeps it, and does nothing else.
+    assert_eq!(press(&mut app, KeyCode::Char('q')), None);
+    assert!(app.delete.is_none() && !app.quit);
+    press(&mut app, KeyCode::Delete);
+    assert_eq!(press(&mut app, KeyCode::Char('y')), Some(ToRadio::Delete(ALICE.into())));
+    app.apply(FromRadio::Deleted(ALICE.into()));
+    assert_eq!(app.chat, PUBLIC);
+    assert_eq!(chat_labels(&app), ["# Public"]);
+}
+
+#[test]
 fn chats_list_public_then_latest_first_with_the_last_message() {
     let mut app = App::new("x", vec![]);
     app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Chat, None)]));

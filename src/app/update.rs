@@ -25,6 +25,7 @@ impl App {
                     self.nodes.clear();
                     self.battery = None;
                     self.me = None;
+                    self.channels.clear();
                     self.pings.clear();
                     self.chat = self.public_conv().into();
                     keep = String::new();
@@ -53,6 +54,14 @@ impl App {
                 }
                 self.msgs.push(msg);
             }
+            FromRadio::Deleted(conv) => {
+                self.msgs.retain(|m| m.conv != conv);
+                self.unread.remove(&conv);
+                if self.chat == conv {
+                    self.chat = self.public_conv().into();
+                    self.scroll = 0;
+                }
+            }
             FromRadio::Pong { prefix, ping } => {
                 self.pings.insert(prefix, ping);
             }
@@ -66,6 +75,8 @@ impl App {
                     self.pin.clear();
                     self.typing = false;
                     self.console = false;
+                    self.new_channel = None;
+                    self.delete = None;
                     self.tab = Tab::Device;
                 }
                 self.pairing = Some(state);

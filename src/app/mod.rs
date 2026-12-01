@@ -134,6 +134,10 @@ pub struct App {
     /// The input line of the Chats tab has the keys.
     pub typing: bool,
     pub input: String,
+    /// The name typed for a new channel (key n in the Chats tab); None when not adding one.
+    pub new_channel: Option<String>,
+    /// The conversation to delete once the user says yes (key d in the Chats tab).
+    pub delete: Option<String>,
     /// Conversation rows hidden below the view; 0 shows the latest messages.
     pub scroll: usize,
     pub view: MapView,
@@ -146,6 +150,17 @@ pub struct App {
     pub ascii: bool,
     /// Once the user zooms, pans or picks a node, the map stops fitting the nodes.
     map_moved: bool,
+}
+
+/// A hashtag channel's name: "test" and "#test" are the same channel, "#test", since its key
+/// comes from the name with its "#" (radio::convert::hashtag_key), as in the official app.
+pub fn hashtag(typed: &str) -> String {
+    let name = typed.trim();
+    if name.starts_with('#') {
+        name.into()
+    } else {
+        format!("#{name}")
+    }
 }
 
 fn kind_label(kind: NodeKind) -> &'static str {
@@ -188,6 +203,8 @@ impl App {
             filter: Filter::Contacts,
             typing: false,
             input: String::new(),
+            new_channel: None,
+            delete: None,
             scroll: 0,
             view: MapView::default(),
             map_px: FIT_PX,
@@ -259,7 +276,8 @@ impl App {
     }
 
     /// The conversation list: the public channel, then the current firmware's conversations,
-    /// latest message first. The open conversation is listed even before its first message.
+    /// latest message first. The open conversation and the radio's channels are listed even
+    /// before their first message.
     /// `detail` is the last message.
     pub fn chats(&self) -> Vec<Row> {
         let meshtastic = self.firmware == Firmware::Meshtastic;
@@ -273,8 +291,10 @@ impl App {
         }
         let public = self.public_conv();
         let mut convs: Vec<&str> = last.keys().copied().filter(|&c| c != public).collect();
-        if self.chat != public && !last.contains_key(self.chat.as_str()) {
-            convs.push(&self.chat);
+        for conv in std::iter::once(&self.chat).chain(self.channels.keys()) {
+            if conv != public && !convs.contains(&conv.as_str()) {
+                convs.push(conv);
+            }
         }
         // The key breaks ties: HashMap order changes at each call, so equal stamps would swap
         // rows at each redraw.

@@ -29,7 +29,7 @@ use ratatui::Frame;
 
 use crate::app::{App, Tab};
 use card::draw_card;
-use chats::draw_chats;
+use chats::{draw_chat_panel, draw_chats};
 use contacts::draw_contacts;
 use conversation::draw_conversation;
 use map_panel::draw_map;
@@ -118,6 +118,7 @@ pub fn draw(frame: &mut Frame, app: &App, map: &mut MapState, theme: Theme) {
                 Layout::horizontal([Constraint::Length(36), Constraint::Min(0)]).areas(body);
             draw_chats(frame, app, list, theme);
             draw_conversation(frame, app, conversation, theme);
+            draw_chat_panel(frame, app, body, theme);
         }
         Tab::Contacts => {
             let [list, card] =

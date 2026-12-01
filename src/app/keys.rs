@@ -9,7 +9,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
-use super::{kind_label, App, Filter, Ping, Tab, MY_RADIO};
+use super::{hashtag, kind_label, App, Filter, Ping, Tab, MY_RADIO};
 use crate::config::{MAX_TEXT_BYTES, SCROLL_STEP};
 use crate::map::MapView;
 use crate::radio::{Firmware, Link, NodeKind, Pairing, ToRadio};
@@ -28,6 +28,12 @@ impl App {
         if self.console {
             return self.console_key(key.code);
         }
+        if self.new_channel.is_some() {
+            return self.channel_key(key.code);
+        }
+        if let Some(conv) = self.delete.take() {
+            return self.confirm_delete(conv, key.code);
+        }
         if self.typing {
             return self.type_key(key.code);
         }
@@ -40,6 +46,8 @@ impl App {
             (Tab::Chats, KeyCode::Down) => self.move_chat(1),
             (Tab::Chats, KeyCode::Enter | KeyCode::Tab) => self.typing = true,
             (Tab::Chats, KeyCode::PageUp | KeyCode::PageDown) => self.scroll_thread(key.code),
+            (Tab::Chats, KeyCode::Char('n')) => self.start_channel(),
+            (Tab::Chats, KeyCode::Char('d') | KeyCode::Delete) => self.ask_delete(),
             (Tab::Contacts, KeyCode::Up) => self.select(self.selected.saturating_sub(1)),
             (Tab::Contacts, KeyCode::Down) => self.select(self.selected + 1),
             (Tab::Contacts, KeyCode::Enter) => self.write_to_selected(),
@@ -82,6 +90,70 @@ impl App {
             _ => {}
         }
         None
+    }
+
+    /// Key n: the panel that asks for a channel name.
+    fn start_channel(&mut self) {
+        if self.firmware == Firmware::MeshCore {
+            self.new_channel = Some(String::new());
+        } else {
+            self.notice = Some("Channels are MeshCore only".into());
+        }
+    }
+
+    /// A key while the new channel panel is open.
+    fn channel_key(&mut self, code: KeyCode) -> Option<ToRadio> {
+        let name = self.new_channel.as_mut()?;
+        match code {
+            // The radio keeps 31 bytes of a name, "#" included.
+            KeyCode::Char(c) if hashtag(&format!("{name}{c}")).len() <= 31 => name.push(c),
+            KeyCode::Backspace => {
+                name.pop();
+            }
+            KeyCode::Esc => self.new_channel = None,
+            KeyCode::Enter => return self.add_channel(),
+            _ => {}
+        }
+        None
+    }
+
+    fn add_channel(&mut self) -> Option<ToRadio> {
+        let name = hashtag(self.new_channel.as_deref()?);
+        if name == "#" {
+            return None; // nothing typed yet
+        }
+        self.new_channel = None;
+        if !matches!(self.link, Link::Connected(_)) {
+            self.notice = Some("Not connected, channel not added".into());
+            return None;
+        }
+        if self.channels.values().any(|n| *n == name) {
+            self.notice = Some(format!("{name} is already on the radio"));
+            return None;
+        }
+        Some(ToRadio::AddChannel(name))
+    }
+
+    /// Key d: ask before deleting the open conversation.
+    fn ask_delete(&mut self) {
+        if self.chat == self.public_conv() {
+            self.notice = Some("The public channel cannot be deleted".into());
+        } else {
+            self.delete = Some(self.chat.clone());
+        }
+    }
+
+    /// y deletes `conv`; any other key keeps it.
+    fn confirm_delete(&mut self, conv: String, code: KeyCode) -> Option<ToRadio> {
+        if !matches!(code, KeyCode::Char('y' | 'Y')) {
+            return None;
+        }
+        // The radio task erases it, as it writes the history: no message comes in meanwhile.
+        if !matches!(self.link, Link::Connected(_)) {
+            self.notice = Some("Not connected, conversation not deleted".into());
+            return None;
+        }
+        Some(ToRadio::Delete(conv))
     }
 
     /// A key while the pairing waits for the PIN the radio shows (6 digits at most).

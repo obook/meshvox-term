@@ -81,7 +81,7 @@ pub fn change_frame(change: &Change, me: &meshcore_rs::events::SelfInfo) -> Vec<
         Change::Region(Some(name)) => {
             let mut padded = [0u8; 31];
             padded[..name.len().min(31)].copy_from_slice(&name.as_bytes()[..name.len().min(31)]);
-            [&[63][..], &padded, &region_key(name)].concat()
+            [&[63][..], &padded, &hashtag_key(name)].concat()
         }
         // CMD_SET_PATH_HASH_MODE
         Change::PathHash(bytes) => vec![61, 0, bytes - 1],
@@ -127,9 +127,9 @@ fn other_params(me: &meshcore_rs::events::SelfInfo, base: u8, share: u8) -> Vec<
     ]
 }
 
-/// Key of a public region: the first 16 bytes of SHA-256("#" + name), as the firmware
-/// derives it (TransportKeyStore::getAutoKeyFor).
-fn region_key(name: &str) -> [u8; 16] {
+/// Key of a public region or hashtag channel: the first 16 bytes of SHA-256("#" + name), as
+/// the firmware (TransportKeyStore::getAutoKeyFor) and the official app derive it.
+pub fn hashtag_key(name: &str) -> [u8; 16] {
     let digest = sha2::Sha256::digest(format!("#{name}"));
     let mut key = [0u8; 16];
     key.copy_from_slice(&digest[..16]);
@@ -275,6 +275,11 @@ pub fn group_text(payload: &[u8], secret: &[u8; 16]) -> Option<(u32, String)> {
 /// The conversation key of MeshCore channel `idx` (1 and up; 0 is the public channel).
 pub fn channel_conv(idx: u8) -> String {
     format!("channel:{idx}")
+}
+
+/// The slot of a MeshCore channel's conversation key; None for any other conversation.
+pub fn channel_index(conv: &str) -> Option<u8> {
+    conv.strip_prefix("channel:")?.parse().ok()
 }
 
 pub fn channel_msg(message: &ChannelMessage) -> Msg {
