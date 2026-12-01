@@ -254,7 +254,11 @@ impl MeshCore {
         let target_peripheral: Option<Peripheral> = {
             let timeout = tokio::time::timeout(Duration::from_secs(2), async {
                 while let Some(event) = events.next().await {
-                    if let CentralEvent::DeviceDiscovered(id) = event {
+                    // Patched for meshvox-term: Windows sends DeviceDiscovered once per
+                    // process, so a radio heard by an earlier scan only shows as updated.
+                    if let CentralEvent::DeviceDiscovered(id) | CentralEvent::DeviceUpdated(id) =
+                        event
+                    {
                         if let Ok(peripheral) = adapter.peripheral(&id).await {
                             if let Ok(Some(props)) = peripheral.properties().await {
                                 // return this peripheral if the name matches

@@ -63,7 +63,8 @@ tempfile = "3"
 # in src/parsing.rs, the path hash mode read from the device info; in
 # src/meshcore/serial.rs, DTR raised once the port opens (Windows leaves it down); and in
 # src/meshcore/ble.rs, no service filter on the scans outside Linux (Windows checks it
-# against the advert alone).
+# against the advert alone), and find_peripheral() takes a DeviceUpdated event too (Windows
+# sends DeviceDiscovered once per process).
 [patch.crates-io]
 meshcore-rs = { path = "vendor/meshcore-rs" }
 
