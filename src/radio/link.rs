@@ -126,6 +126,7 @@ pub async fn serial_connect(port: &str) -> anyhow::Result<MeshCore> {
 }
 
 /// Where udev lists the serial ports under a stable name.
+#[cfg(target_os = "linux")]
 const SERIAL_DIR: &str = "/dev/serial/by-id";
 /// How long a serial port has to answer as a MeshCore radio.
 const SERIAL_ANSWER: Duration = Duration::from_secs(2);
@@ -133,8 +134,8 @@ const SERIAL_ANSWER: Duration = Duration::from_secs(2);
 /// The first serial port where a MeshCore radio answers, with its open link. A port that
 /// opens but stays silent is some other device: it goes to `silent` and is not written to
 /// again while it stays plugged in. `refused` gets why a port did not open, for the user.
-// ponytail: Linux only (udev's by-id directory), and a radio that resets when its port opens
-// (USB-UART bridge) stays silent; --serial covers both.
+// Limit: a radio that resets when its port opens (USB-UART bridge) stays silent; --serial
+// covers it.
 pub async fn serial_radio(
     silent: &mut HashSet<PathBuf>,
     refused: &mut Option<String>,
@@ -146,11 +147,9 @@ pub async fn serial_radio(
         if silent.contains(&id) {
             continue;
         }
-        // The interface shows the short device name (/dev/ttyACM0).
-        let Ok(port) = std::fs::canonicalize(&id) else {
+        let Some(port) = port_name(&id) else {
             continue;
         };
-        let port = port.to_string_lossy().into_owned();
         let radio = match serial_connect(&port).await {
             Ok(radio) => radio,
             Err(e) => {
@@ -174,12 +173,45 @@ pub async fn serial_radio(
 }
 
 /// The serial ports udev lists, sorted; none without its directory.
+#[cfg(target_os = "linux")]
 pub fn serial_ports() -> Vec<PathBuf> {
     let mut ports: Vec<PathBuf> = std::fs::read_dir(SERIAL_DIR)
         .map(|dir| dir.flatten().map(|entry| entry.path()).collect())
         .unwrap_or_default();
     ports.sort();
     ports
+}
+
+/// The USB serial ports the system lists (COM3 on Windows), sorted.
+#[cfg(not(target_os = "linux"))]
+pub fn serial_ports() -> Vec<PathBuf> {
+    let mut ports: Vec<PathBuf> = serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|port| matches!(port.port_type, serialport::SerialPortType::UsbPort(_)))
+        .map(|port| PathBuf::from(port.port_name))
+        .collect();
+    ports.sort();
+    ports
+}
+
+/// The name the interface shows for the port `id`: the device behind udev's link on Linux
+/// (/dev/ttyACM0), the name itself elsewhere (COM3).
+fn port_name(id: &std::path::Path) -> Option<String> {
+    let port = if cfg!(target_os = "linux") {
+        std::fs::canonicalize(id).ok()?
+    } else {
+        id.to_path_buf()
+    };
+    Some(port.to_string_lossy().into_owned())
+}
+
+/// Whether the radio `name` is a serial port (/dev/ttyACM0, COM3) rather than a BLE name.
+pub fn is_serial_port(name: &str) -> bool {
+    name.starts_with("/dev/")
+        || name
+            .strip_prefix("COM")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// How long a radio takes to answer once its port shows up.

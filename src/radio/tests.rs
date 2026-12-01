@@ -327,6 +327,17 @@ fn a_refused_serial_port_says_what_to_do() {
 }
 
 #[test]
+fn serial_ports_are_told_from_bluetooth_names() {
+    use super::link::is_serial_port;
+    assert!(is_serial_port("/dev/ttyACM0"));
+    assert!(is_serial_port("COM3"));
+    assert!(is_serial_port("COM12"));
+    assert!(!is_serial_port("COM"));
+    assert!(!is_serial_port("COMET-radio"));
+    assert!(!is_serial_port("MeshCore-a1b2"));
+}
+
+#[test]
 fn the_group_of_a_serial_port_is_read_from_etc_group() {
     use super::link::group_name;
     let etc_group = "root:x:0:\nuucp:x:14:alice\ndialout:x:20:bob\n";

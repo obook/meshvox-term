@@ -6,15 +6,19 @@ impl MeshCore {
     /// Create a MeshCore client connected via serial port
     pub async fn serial(port: &str, baud_rate: u32) -> crate::Result<MeshCore> {
         use tokio::io::AsyncWriteExt;
-        use tokio_serial::SerialPortBuilderExt;
+        use tokio_serial::{SerialPort, SerialPortBuilderExt};
 
         let (tx, mut rx) = mpsc::channel::<Vec<u8>>(64);
         let meshcore = MeshCore::new_with_sender(tx);
 
         // Open serial port
-        let port = tokio_serial::new(port, baud_rate)
+        let mut port = tokio_serial::new(port, baud_rate)
             .open_native_async()
             .map_err(|e| Error::connection(format!("Failed to open serial port: {}", e)))?;
+        // A native USB radio (TinyUSB) stays silent until DTR is up. Linux raises it when
+        // the port opens, Windows does not.
+        port.write_data_terminal_ready(true)
+            .map_err(|e| Error::connection(format!("Failed to raise DTR: {}", e)))?;
 
         let (reader, mut writer) = tokio::io::split(port);
 
