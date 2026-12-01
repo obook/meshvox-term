@@ -157,7 +157,7 @@ fn blit(_file: &File, _stride: u64, _origin: (u32, u32), _image: &RgbaImage) -> 
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use image::Rgba;
