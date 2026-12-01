@@ -178,11 +178,21 @@ impl MeshCore {
             }
         }
 
-        // Discover services
-        peripheral
-            .discover_services()
-            .await
-            .map_err(|e| Error::connection(format!("Failed to discover services: {}", e)))?;
+        // Discover services. Patched for meshvox-term: btleplug 0.12 on Windows falls back to
+        // a cached GATT query with no timeout, which never answered for a bonded radio; the
+        // link is dropped and the next try starts clean.
+        match tokio::time::timeout(Duration::from_secs(20), peripheral.discover_services()).await {
+            Ok(found) => {
+                found.map_err(|e| Error::connection(format!("Failed to discover services: {}", e)))?
+            }
+            Err(_) => {
+                let _ = peripheral.disconnect().await;
+                return Err(Error::connection(
+                    "GATT discovery timed out (remove the radio from the system's Bluetooth \
+                     settings, then pair it again)",
+                ));
+            }
+        }
 
         // Find the MeshCore service and characteristics
         let services = peripheral.services();
