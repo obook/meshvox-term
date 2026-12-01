@@ -8,6 +8,7 @@
 //! Licence: GPL-3.0
 
 use std::fs::{self, File};
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
 use std::time::{Duration, Instant};
 
@@ -136,6 +137,7 @@ fn console() -> Option<(String, (u32, u32), u64)> {
 /// at `origin` (pixels).
 // shortcut: assumes the XRGB8888 layout of 32-bit DRM consoles (bytes B, G, R, X); read
 // FBIOGET_VSCREENINFO if a console shows wrong colors.
+#[cfg(unix)]
 fn blit(file: &File, stride: u64, origin: (u32, u32), image: &RgbaImage) -> std::io::Result<()> {
     let mut row = Vec::with_capacity(image.width() as usize * 4);
     for (y, pixels) in image.rows().enumerate() {
@@ -147,6 +149,12 @@ fn blit(file: &File, stride: u64, origin: (u32, u32), image: &RgbaImage) -> std:
         file.write_all_at(&row, at)?;
     }
     Ok(())
+}
+
+/// No framebuffer outside Unix: console() finds no virtual console there.
+#[cfg(not(unix))]
+fn blit(_file: &File, _stride: u64, _origin: (u32, u32), _image: &RgbaImage) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 #[cfg(test)]

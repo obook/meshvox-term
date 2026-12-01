@@ -11,6 +11,10 @@
 mod convert;
 mod meshtastic;
 mod link;
+#[cfg(target_os = "linux")]
+mod pair;
+#[cfg(not(target_os = "linux"))]
+#[path = "pair_system.rs"]
 mod pair;
 mod ping;
 mod session;
