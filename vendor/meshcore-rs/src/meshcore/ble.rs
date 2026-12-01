@@ -13,6 +13,19 @@ use uuid::Uuid;
 // MeshCore BLE service and characteristic UUIDs
 // These are the standard UUIDs used by MeshCore devices
 const MESHCORE_SERVICE_UUID: Uuid = Uuid::from_u128(0x6e400001_b5a3_f393_e0a9_e50e24dcca9e);
+
+/// The scan for MeshCore radios. Patched for meshvox-term: Windows checks the service against
+/// the advert alone, where the radio may not put it, so it scans for everything there; the
+/// name or the address picks the radio.
+fn scan_filter() -> ScanFilter {
+    if cfg!(target_os = "linux") {
+        ScanFilter {
+            services: vec![MESHCORE_SERVICE_UUID],
+        }
+    } else {
+        ScanFilter::default()
+    }
+}
 const MESHCORE_TX_CHAR_UUID: Uuid = Uuid::from_u128(0x6e400002_b5a3_f393_e0a9_e50e24dcca9e);
 const MESHCORE_RX_CHAR_UUID: Uuid = Uuid::from_u128(0x6e400003_b5a3_f393_e0a9_e50e24dcca9e);
 
@@ -90,9 +103,7 @@ impl MeshCore {
         // scan from a sender that left one running.
         let _ = adapter.stop_scan().await;
         adapter
-            .start_scan(ScanFilter {
-                services: vec![MESHCORE_SERVICE_UUID],
-            })
+            .start_scan(scan_filter())
             .await
             .map_err(|e| Error::connection(format!("Failed to start BLE scan: {}", e)))?;
 
@@ -105,7 +116,10 @@ impl MeshCore {
                 if let CentralEvent::DeviceDiscovered(id) = event {
                     if let Ok(peripheral) = adapter.peripheral(&id).await {
                         if let Ok(Some(props)) = peripheral.properties().await {
-                            if let Some(name) = &props.local_name {
+                            // An unfiltered scan (outside Linux) also hears other devices.
+                            if let Some(name) = props.local_name.as_ref().filter(|n| {
+                                cfg!(target_os = "linux") || n.starts_with("MeshCore-")
+                            }) {
                                 discovered_meshcore_radios.push(name.clone());
                             }
                         }
@@ -164,11 +178,21 @@ impl MeshCore {
             }
         }
 
-        // Discover services
-        peripheral
-            .discover_services()
-            .await
-            .map_err(|e| Error::connection(format!("Failed to discover services: {}", e)))?;
+        // Discover services. Patched for meshvox-term: btleplug 0.12 on Windows falls back to
+        // a cached GATT query with no timeout, which never answered for a bonded radio; the
+        // link is dropped and the next try starts clean.
+        match tokio::time::timeout(Duration::from_secs(20), peripheral.discover_services()).await {
+            Ok(found) => {
+                found.map_err(|e| Error::connection(format!("Failed to discover services: {}", e)))?
+            }
+            Err(_) => {
+                let _ = peripheral.disconnect().await;
+                return Err(Error::connection(
+                    "GATT discovery timed out (remove the radio from the system's Bluetooth \
+                     settings, then pair it again)",
+                ));
+            }
+        }
 
         // Find the MeshCore service and characteristics
         let services = peripheral.services();
@@ -233,16 +257,18 @@ impl MeshCore {
         // scan from a sender that left one running.
         let _ = adapter.stop_scan().await;
         adapter
-            .start_scan(ScanFilter {
-                services: vec![MESHCORE_SERVICE_UUID],
-            })
+            .start_scan(scan_filter())
             .await
             .map_err(|e| Error::connection(format!("Failed to start BLE scan: {}", e)))?;
 
         let target_peripheral: Option<Peripheral> = {
             let timeout = tokio::time::timeout(Duration::from_secs(2), async {
                 while let Some(event) = events.next().await {
-                    if let CentralEvent::DeviceDiscovered(id) = event {
+                    // Patched for meshvox-term: Windows sends DeviceDiscovered once per
+                    // process, so a radio heard by an earlier scan only shows as updated.
+                    if let CentralEvent::DeviceDiscovered(id) | CentralEvent::DeviceUpdated(id) =
+                        event
+                    {
                         if let Ok(peripheral) = adapter.peripheral(&id).await {
                             if let Ok(Some(props)) = peripheral.properties().await {
                                 // return this peripheral if the name matches
