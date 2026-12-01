@@ -32,7 +32,7 @@ use card::draw_card;
 use chats::{draw_chat_panel, draw_chats};
 use contacts::draw_contacts;
 use conversation::draw_conversation;
-use map_panel::draw_map;
+use map_panel::{draw_map, legend_lines};
 pub use map_panel::MapState;
 pub use menu::{draw_boot, draw_menu, menu_key, Menu, BOOT};
 use panels::{draw_footer, draw_header};
@@ -130,7 +130,18 @@ pub fn draw(frame: &mut Frame, app: &App, map: &mut MapState, theme: Theme) {
             let [map_area, card] =
                 Layout::horizontal([Constraint::Min(0), Constraint::Length(32)]).areas(body);
             draw_map(frame, app, map_area, map, theme);
+            let legend = legend_lines(app, theme);
+            let rows = u16::try_from(legend.len() + 2).unwrap_or(u16::MAX);
+            let [card, legend_area] =
+                Layout::vertical([Constraint::Min(0), Constraint::Length(rows)]).areas(card);
             draw_card(frame, app, card, theme);
+            let title = if theme == Theme::Normal { "Legend" } else { "KEY" };
+            frame.render_widget(
+                Paragraph::new(legend)
+                    .style(text(theme))
+                    .block(panel(theme, app.ascii, false, title)),
+                legend_area,
+            );
         }
         Tab::Device => draw_device(frame, app, body, theme),
     }

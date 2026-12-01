@@ -706,6 +706,22 @@ fn chats_panels_ask_for_a_channel_name_and_before_a_delete() {
 }
 
 #[test]
+fn the_map_tab_has_a_legend_under_the_card() {
+    let mut app = App::new("x", vec![]);
+    app.tab = Tab::Map;
+    let s = normal(&app);
+    for want in ["Legend", "Me      ▼ Selected", "own color", "■ <5 d ■ <10 d ■ <20 d ■ more"] {
+        assert!(s.contains(want), "{want} missing in\n{s}");
+    }
+    let s = screen(&app);
+    for want in ["[ KEY ]", "○ CLI  □ RPT  ◇ ROOM  △ SNS", "■ <1 H  ■ <1 D  ■ OLDER", "FLOOD: ROUTE"] {
+        assert!(s.contains(want), "{want} missing in\n{s}");
+    }
+    let s = console(app, Theme::Normal);
+    assert!(s.contains("+ me   A: a node's initial"), "{s}");
+}
+
+#[test]
 fn footer_lists_the_keys() {
     let mut app = App::new("x", vec![]);
     assert!(screen(&app).contains("[1-4] TABS"));

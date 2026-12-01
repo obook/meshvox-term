@@ -150,7 +150,8 @@ The screen has four tabs, as in the MeshVox Android app:
   Map tab's card and its `[` and `]` keys follow the filtered list: pick
   Repeaters to ping a repeater. The favorites are the
   ones set on the radio, from the MeshVox app for instance
-- **3 Map**: the map and the selected node's card
+- **3 Map**: the map and the selected node's card, with a legend of the
+  map's marks and colors under it
 - **4 Device**: my radio's card, and the console that changes its settings
 
 A node heard in the last hour is online: its name is in bold wherever it

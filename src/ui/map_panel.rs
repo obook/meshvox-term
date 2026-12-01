@@ -6,9 +6,10 @@
 //! Date: October 2026
 //! Licence: GPL-3.0
 
-use image::DynamicImage;
+use image::{DynamicImage, Rgba};
 use ratatui::layout::Rect;
-use ratatui::text::Line;
+use ratatui::style::{Color, Style};
+use ratatui::text::{Line, Span};
 use ratatui::Frame;
 use ratatui_image::picker::Picker;
 use ratatui_image::protocol::StatefulProtocol;
@@ -16,10 +17,14 @@ use ratatui_image::StatefulImage;
 
 use super::format::coord;
 use super::radar::{draw_radar, radar_px, scale};
-use super::{faint, panel, Theme};
+use super::{faint, panel, text, Theme};
 use crate::app::App;
+use crate::config::FRESHNESS_DAYS;
 use crate::map::{MapView, Pos};
-use crate::tiles::{compose, sweep, Icon, Look, Mark, Tiles, SWEEP_STEPS};
+use crate::tiles::{
+    compose, sweep, Icon, Look, Mark, Tiles, EXTINCT, ME, OLD, PIN_RED, RECENT, SELECTED, STALE,
+    SWEEP_STEPS, TARGET_DAY, TARGET_HOUR, TARGET_OLD,
+};
 
 /// What the map image needs between frames: it is rebuilt only when something on it changes.
 pub struct MapState {
@@ -189,5 +194,52 @@ pub(super) fn drop_erase(buf: &mut ratatui::buffer::Buffer, area: Rect) {
     if let (true, Some(start)) = (sym.starts_with("\x1b["), sym.find("\x1b]1337;")) {
         let image = sym[start..].to_string();
         cell.set_symbol(&image);
+    }
+}
+
+/// The legend under the card: what the map's marks and colors mean, in the open look. Each
+/// line fits the card's 30 columns.
+pub(super) fn legend_lines(app: &App, theme: Theme) -> Vec<Line<'static>> {
+    let t = text(theme);
+    let say = |s: String| Span::styled(s, t);
+    let mark = |symbol: &'static str, c: Rgba<u8>| Span::styled(symbol, t.patch(Style::new().fg(Color::Rgb(c[0], c[1], c[2]))));
+    if app.ascii {
+        return vec![
+            Line::styled("+ me   A: a node's initial", t),
+            Line::styled("The selected node: its name", t),
+        ];
+    }
+    match theme {
+        Theme::Normal => {
+            let [recent, stale, old] = FRESHNESS_DAYS;
+            vec![
+                Line::from(vec![mark("● ", ME), say("Me      ".into()), mark("▼ ", PIN_RED), say("Selected".into())]),
+                Line::styled("● Person: initials, own color", t),
+                Line::styled("Repeater, room, sensor, heard:", t),
+                Line::from(vec![
+                    mark("■", RECENT),
+                    say(format!(" <{recent} d ")),
+                    mark("■", STALE),
+                    say(format!(" <{stale} d ")),
+                    mark("■", OLD),
+                    say(format!(" <{old} d ")),
+                    mark("■", EXTINCT),
+                    say(" more".into()),
+                ]),
+            ]
+        }
+        Theme::Hacker => vec![
+            Line::styled("○ CLI  □ RPT  ◇ ROOM  △ SNS", t),
+            Line::from(vec![
+                mark("■", TARGET_HOUR),
+                say(" <1 H  ".into()),
+                mark("■", TARGET_DAY),
+                say(" <1 D  ".into()),
+                mark("■", TARGET_OLD),
+                say(" OLDER".into()),
+            ]),
+            Line::from(vec![mark("■", SELECTED), say(" SELECTED  ".into()), mark("●", ME), say(" ME".into())]),
+            Line::styled("DIRECT / N HOPS / FLOOD: ROUTE", t),
+        ],
     }
 }

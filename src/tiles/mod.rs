@@ -21,8 +21,11 @@ use std::time::{Duration, Instant, SystemTime};
 use image::RgbaImage;
 
 use crate::config::{IGN_URL, TILES_IN_MEMORY, TILE_MAX_AGE, TILE_RETRY, TILE_URL, TILE_USER_AGENT};
-pub use compose::{compose, ring_px, sweep, Look, Mark, SWEEP_STEPS};
-pub use icons::{initials, name_color, Icon};
+pub use compose::{
+    compose, ring_px, sweep, Look, Mark, ME, SELECTED, SWEEP_STEPS, TARGET_DAY, TARGET_HOUR,
+    TARGET_OLD,
+};
+pub use icons::{initials, name_color, Icon, EXTINCT, OLD, PIN_RED, RECENT, STALE};
 
 type Key = (u8, u32, u32);
 
