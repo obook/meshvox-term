@@ -163,6 +163,7 @@ channel, contact, path and repeater items above follow it too.
   Windows GATT cache fix to btleplug, so `vendor/` can go
 - [x] Tag v0.1.0 and release notes
 - [x] Tag v0.2.0 and release notes
+- [x] Tag v0.3.0 and release notes, with Linux and Windows builds
 - [x] GitHub Actions CI: tests and clippy
 
 ## Known small debts
