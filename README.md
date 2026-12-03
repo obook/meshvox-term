@@ -15,6 +15,13 @@ The two looks, Normal and Hacker (sample data, the map tiles are not shown):
   <img src="media/hacker.png" alt="Hacker look" width="49%">
 </p>
 
+## Download
+
+The [releases page](https://github.com/obook/meshvox-term/releases) has
+x86_64 builds: a `.tar.gz` for Linux (glibc 2.35 or newer, BlueZ) and a
+`.zip` for Windows. On Windows, pair the radio in the system's Bluetooth
+settings.
+
 ## Build
 
 You need Rust.

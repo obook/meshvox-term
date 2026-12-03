@@ -1,0 +1,82 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  # A run by hand builds the archives without publishing them.
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # The oldest Ubuntu image, so the binary runs on older distributions.
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          # C runtime linked in: no Visual C++ redistributable to install.
+          - os: windows-latest
+            target: windows-x86_64
+            rustflags: -C target-feature=+crt-static
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      RUSTFLAGS: ${{ matrix.rustflags }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked
+      - name: Package
+        run: |
+          name=meshvox-term-$GITHUB_REF_NAME-${{ matrix.target }}
+          mkdir -p "$name/licenses"
+          cp LICENSE README.md "$name/"
+          cp assets/fonts/DejaVuSans-LICENSE.txt "$name/licenses/DejaVuSans.txt"
+          cp assets/node_types/LICENSE "$name/licenses/node-icons.txt"
+          cp vendor/meshcore-rs/LICENSE "$name/licenses/meshcore-rs.txt"
+          cp vendor/btleplug/LICENSE.md "$name/licenses/btleplug.md"
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp target/release/meshvox-term.exe "$name/"
+            7z a "$name.zip" "$name"
+          else
+            cp target/release/meshvox-term "$name/"
+            tar -czf "$name.tar.gz" "$name"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.target }}
+          path: |
+            *.tar.gz
+            *.zip
+          if-no-files-found: error
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Attach the archives to the release
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" --clobber *.tar.gz *.zip
