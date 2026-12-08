@@ -19,6 +19,10 @@ ThinkNode M5 (MeshCore Companion Bluetooth v1.18.0, Meshtastic 2.7.26).
 - [x] Map fitted to the panel size; selecting the M5 shows its neighbors
 - [x] Fixes to meshcore-rs 0.2.0 (copy in `vendor/`): one D-Bus
   connection, no more duplicated notifications after a reconnection
+- [x] No more stray letters in Konsole after a chat switch. On a row with
+  an emoji followed by U+FE0F (☁️, ➡️), Konsole widens the emoji to two
+  cells, then misses cells when it redraws the row. The selector is now
+  drawn as a space after a one-cell emoji, which keeps its two cells
 
 ## Interface of the MeshVox app
 
@@ -34,10 +38,15 @@ one step at a time.
   message
 - [x] Delete a conversation (key `d`, confirmed with `y`): its messages
   leave the history
+- [x] Region per channel (key `r`), as in MeshVox: the channel's messages
+  flood only in that region; the chat list and the title show it, or the
+  radio's default region
 - [ ] Private channels: create, rename, share as
   `meshcore://channel/add?...` links
 - [x] Contacts: filters (contacts, favorites, repeaters, all) and online
   counts; favorites read from the radio
+- [x] Contacts: a wider list, and a satellite before the nodes that gave
+  their position
 - [ ] Contacts: set or clear a favorite (needs reading one contact by key
   before writing it back), sorting; add, remove, share, reset path, set a
   route by hand, export and import as `meshcore://` links
@@ -58,6 +67,8 @@ one step at a time.
   before the fix)
 - [ ] Console mode on a real Linux console (TTY), then over SSH
 - [ ] Map fit when selecting the M5
+- [ ] Channel region: a message sent in `fr-33` reaches a repeater of
+  that region
 - [ ] Battery percentage compared with the Android app
 
 ## Meshtastic support
