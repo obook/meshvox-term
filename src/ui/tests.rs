@@ -313,7 +313,7 @@ fn nodes_show_id_name_and_type() {
     app.filter = Filter::Repeaters;
     let s = screen(&app);
     assert!(
-        s.contains("[ NODES (1) ]") && s.contains("a4cb8f Relay-Bdx") && s.contains("RPT"),
+        s.contains("[ NODES (1) ]") && s.contains("a4cb8f    Relay-Bdx") && s.contains("RPT"),
         "{s}"
     );
 }
@@ -345,10 +345,11 @@ fn a_name_with_an_emoji_keeps_the_columns_aligned() {
         .draw(|f| draw(f, &app, &mut map, Theme::Hacker))
         .unwrap();
     let buf = terminal.backend().buffer();
-    // Column of "RPT" on each row that has it, counted in terminal cells.
+    // Column of "RPT" on each row that has it, counted in terminal cells, in the list (42
+    // cells wide).
     let columns: Vec<u16> = (0..30)
         .filter_map(|y| {
-            (0..30).find(|&x| {
+            (0..40).find(|&x| {
                 buf[(x, y)].symbol() == "R"
                     && buf[(x + 1, y)].symbol() == "P"
                     && buf[(x + 2, y)].symbol() == "T"
@@ -716,8 +717,9 @@ fn card_says_when_the_gps_switch_keeps_the_gps_off() {
 
 #[test]
 fn my_radio_row_in_both_looks() {
-    assert!(screen(&radio_app()).contains("abcdef bbok"));
-    assert!(normal(&radio_app()).contains("◆ bbok"));
+    // My radio knows its position: the satellite (two cells, the second one blank here).
+    assert!(screen(&radio_app()).contains("abcdef \u{1f6f0}\u{fe0f}  bbok"));
+    assert!(normal(&radio_app()).contains("◆ \u{1f6f0}\u{fe0f}  bbok"));
 }
 
 #[test]
@@ -810,7 +812,7 @@ fn console_uses_plain_boxes_and_ascii_marks() {
     let s = console(radio_app(), Theme::Normal);
     assert!(s.contains("┌") && !s.contains("╭"), "{s}");
     assert!(
-        s.contains("> * bbok") && !s.contains("▶") && !s.contains("◆"),
+        s.contains("> * @  bbok") && !s.contains("▶") && !s.contains("◆"),
         "{s}"
     );
     assert!(s.contains("battery 87 % [#######-]"), "{s}");
@@ -967,11 +969,11 @@ fn recent_contacts_are_marked_in_the_list() {
             .find(|l| l.contains(name))
             .unwrap()
     };
-    assert!(line("aa").contains("● aa"), "{s}");
+    assert!(line("aa").contains("●    aa"), "{s}");
     assert!(!line("bbb").contains('●'), "{s}");
     assert!(!line("cccc").contains('●'), "{s}");
     let h = screen(&app);
-    assert!(h.lines().any(|l| l.contains("+aa")), "{h}");
+    assert!(h.lines().any(|l| l.contains("+   aa")), "{h}");
 }
 
 /// Whether the first cell of `text` on the test screen is bold.
@@ -1135,4 +1137,42 @@ fn a_channel_region_shows_in_the_list_and_the_title() {
     assert!(screen(&app).contains("[SCOPE fr DEFAULT]"));
     app.chat = "a4cb8fcbd941".into();
     assert!(!normal(&app).contains("a4cb8fcbd941 - region"));
+}
+
+#[test]
+fn a_long_contact_name_fills_the_wider_list() {
+    let mut app = App::new("x", vec![]);
+    app.apply(FromRadio::Nodes(vec![Node {
+        prefix: "a4cb8fcbd941".into(),
+        name: "Olivier Booklage Bordeaux".into(),
+        kind: NodeKind::Chat,
+        ..Default::default()
+    }]));
+    app.tab = Tab::Contacts;
+    // 19 characters of the name in both looks, after the satellite's place; 12 and 10 used
+    // to show.
+    assert!(normal(&app).contains("Olivier Booklage Bo "), "{}", normal(&app));
+    assert!(screen(&app).contains("Olivier Booklage Bo "), "{}", screen(&app));
+}
+
+#[test]
+fn a_station_that_gave_its_position_gets_a_satellite() {
+    let mut app = App::new("x", vec![]);
+    app.apply(FromRadio::Nodes(vec![
+        Node {
+            prefix: "a4cb8fcbd941".into(),
+            name: "Located".into(),
+            pos: Some(crate::geo::Pos { lat: 44.84, lon: -0.58 }),
+            ..Default::default()
+        },
+        Node { prefix: "b4cb8fcbd941".into(), name: "Nowhere".into(), ..Default::default() },
+    ]));
+    app.tab = Tab::Contacts;
+    let s = normal(&app);
+    // One satellite, on the row of the located station; the card names it too.
+    let rows: Vec<&str> = s.lines().filter(|l| l.contains("\u{1f6f0}\u{fe0f}")).collect();
+    assert!(rows.len() == 1 && rows[0].contains("Located"), "{s}");
+    assert!(s.contains("       Nowhere"), "{s}");
+    app.ascii = true;
+    assert!(normal(&app).contains("@  Located"));
 }

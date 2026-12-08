@@ -167,7 +167,9 @@ The screen has four tabs, as in the MeshVox Android app:
 - **4 Device**: my radio's card, and the console that changes its settings
 
 A node heard in the last hour is online: its name is in bold wherever it
-is written, and marked in the contact list.
+is written, and marked in the contact list. In that list, a satellite
+before the name means the node gave its position (`@` on the Linux
+console).
 
 Keys:
 

@@ -55,10 +55,28 @@ fn counts(app: &App) -> String {
 
 /// The contact list: my radio, then the nodes.
 pub(super) fn draw_contacts(frame: &mut Frame, app: &App, area: Rect, theme: Theme) {
+    // The name takes what the borders, the selection mark and the other columns leave:
+    // distance and unread (Normal), id, online mark, type and unread (Hacker).
+    let name_cells = match theme {
+        Theme::Normal => usize::from(area.width).saturating_sub(2 + 2 + 14),
+        Theme::Hacker => usize::from(area.width).saturating_sub(2 + 1 + 17),
+    };
     let items: Vec<ListItem> = app
         .rows()
         .into_iter()
         .map(|r| {
+            // A satellite before the name when the station gave its position, else as many
+            // blanks. With U+FE0F, Konsole and ratatui both count it two cells.
+            let located = if r.conv == MY_RADIO {
+                app.self_pos.is_some()
+            } else {
+                app.nodes.iter().any(|n| n.prefix == r.conv && n.pos.is_some())
+            };
+            let name = match (located, app.ascii) {
+                (false, _) => format!("   {}", r.label),
+                (true, false) => format!("\u{1f6f0}\u{fe0f} {}", r.label),
+                (true, true) => format!("@  {}", r.label),
+            };
             let text = match theme {
                 Theme::Normal => {
                     let unread = if r.unread > 0 {
@@ -67,15 +85,15 @@ pub(super) fn draw_contacts(frame: &mut Frame, app: &App, area: Rect, theme: The
                         String::new()
                     };
                     let label = match r.conv.as_str() {
-                        MY_RADIO => format!("{} {}", if app.ascii { "*" } else { "◆" }, r.label),
+                        MY_RADIO => format!("{} {name}", if app.ascii { "*" } else { "◆" }),
                         conv if app.is_online(conv) => {
-                            format!("{} {}", if app.ascii { "*" } else { "●" }, r.label)
+                            format!("{} {name}", if app.ascii { "*" } else { "●" })
                         }
-                        _ => format!("  {}", r.label),
+                        _ => format!("  {name}"),
                     };
                     format!(
                         "{} {:>9} {unread:>3}",
-                        cells(&ascii_safe(&label, app.ascii), 14),
+                        cells(&ascii_safe(&label, app.ascii), name_cells),
                         r.detail
                     )
                 }
@@ -92,7 +110,7 @@ pub(super) fn draw_contacts(frame: &mut Frame, app: &App, area: Rect, theme: The
                             .map_or("", |me| &me.prefix[..6.min(me.prefix.len())]);
                         format!(
                             "{id:<6} {} {:>6}",
-                            cells(&ascii_safe(&r.label, app.ascii), 10),
+                            cells(&ascii_safe(&name, app.ascii), name_cells),
                             "LOCAL"
                         )
                     } else {
@@ -100,7 +118,7 @@ pub(super) fn draw_contacts(frame: &mut Frame, app: &App, area: Rect, theme: The
                         format!(
                             "{:<6}{mark}{} {:>6}{unread:>3}",
                             node_id(&r.conv),
-                            cells(&ascii_safe(&r.label, app.ascii), 10),
+                            cells(&ascii_safe(&name, app.ascii), name_cells),
                             short(&r.detail)
                         )
                     }

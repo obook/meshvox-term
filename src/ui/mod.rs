@@ -122,7 +122,7 @@ pub fn draw(frame: &mut Frame, app: &App, map: &mut MapState, theme: Theme) {
         }
         Tab::Contacts => {
             let [list, card] =
-                Layout::horizontal([Constraint::Length(36), Constraint::Min(0)]).areas(body);
+                Layout::horizontal([Constraint::Length(42), Constraint::Min(0)]).areas(body);
             draw_contacts(frame, app, list, theme);
             draw_card(frame, app, card, theme);
         }
