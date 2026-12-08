@@ -9,7 +9,7 @@
 use chrono::TimeZone;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::Span;
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 pub(super) use crate::config::LOW_BATTERY;
 use crate::radio::NodeKind;
@@ -69,18 +69,28 @@ pub fn gauge(pct: u8, ascii: bool) -> String {
 /// letters (Latin-1 and Latin Extended-A), so there anything else, like emoji, becomes "?".
 /// Everywhere, what Konsole draws one cell wide while ratatui counts two goes: the terminal
 /// would shift the rest of the row, and the next frame would leave stray letters behind.
+/// U+FE0F goes too: Konsole widens the emoji before it to two cells, then misses cells when
+/// it redraws that row, so letters of the previous screen stay. A one-cell emoji gets a
+/// space instead, to keep its two cells.
 pub fn ascii_safe(text: &str, ascii: bool) -> std::borrow::Cow<'_, str> {
     // Skin tones (a hand with one is one cell in Konsole), then the Yijing and Tai Xuan Jing
     // symbols that Unicode 16 made wide, shown as the look-alike "≡".
     let skin_tone = |c| ('\u{1f3fb}'..='\u{1f3ff}').contains(&c);
     let wide_bars = |c| matches!(c, '\u{2630}'..='\u{2637}' | '\u{268a}'..='\u{268f}' | '\u{1d300}'..='\u{1d376}');
-    if !ascii && !text.chars().any(|c| skin_tone(c) || wide_bars(c)) {
+    const VS16: char = '\u{fe0f}';
+    if !ascii && !text.chars().any(|c| skin_tone(c) || wide_bars(c) || c == VS16) {
         return std::borrow::Cow::Borrowed(text);
     }
     let mut safe = String::new();
-    for c in text.chars() {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
         if ascii && !(c.is_ascii() || ('\u{a0}'..='\u{17f}').contains(&c)) {
             safe.push('?');
+        } else if c == VS16 && !matches!(chars.peek(), Some('\u{200d}' | '\u{20e3}')) {
+            // Kept inside a ZWJ sequence or a keycap, which Konsole draws right.
+            if safe.chars().next_back().and_then(|p| p.width()) == Some(1) {
+                safe.push(' ');
+            }
         } else if wide_bars(c) {
             safe.push('\u{2261}');
         } else if !skin_tone(c) {

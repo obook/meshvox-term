@@ -717,9 +717,9 @@ fn card_says_when_the_gps_switch_keeps_the_gps_off() {
 
 #[test]
 fn my_radio_row_in_both_looks() {
-    // My radio knows its position: the satellite (two cells, the second one blank here).
-    assert!(screen(&radio_app()).contains("abcdef \u{1f6f0}\u{fe0f}  bbok"));
-    assert!(normal(&radio_app()).contains("◆ \u{1f6f0}\u{fe0f}  bbok"));
+    // My radio knows its position: the satellite, its U+FE0F drawn as a space (ascii_safe).
+    assert!(screen(&radio_app()).contains("abcdef \u{1f6f0}  bbok"));
+    assert!(normal(&radio_app()).contains("◆ \u{1f6f0}  bbok"));
 }
 
 #[test]
@@ -805,6 +805,12 @@ fn what_konsole_draws_narrower_than_ratatui_counts_is_replaced() {
     assert_eq!(ascii_safe("@[Ghost] 👋🏼✌🏼", false), "@[Ghost] 👋✌");
     assert_eq!(ascii_safe("⛺ 44 Taniere 𝍎𝌆 ☰ ⚊", false), "⛺ 44 Taniere ≡≡ ≡ ≡");
     assert_eq!("≡".width(), 1);
+    // U+FE0F: Konsole misses cells when it redraws a row that has one. A one-cell emoji keeps
+    // its two cells with a space; a two-cell one just drops it; ZWJ sequences and keycaps keep it.
+    assert_eq!(ascii_safe("☁\u{fe0f} 6°C ➡\u{fe0f}E", false), "☁  6°C ➡ E");
+    assert_eq!(ascii_safe("🔶\u{fe0f}x", false), "🔶x");
+    assert_eq!(ascii_safe("🏳\u{fe0f}\u{200d}🌈 1\u{fe0f}\u{20e3}", false), "🏳\u{fe0f}\u{200d}🌈 1\u{fe0f}\u{20e3}");
+    assert_eq!("☁\u{fe0f}".width(), ascii_safe("☁\u{fe0f}", false).width());
 }
 
 #[test]
@@ -1170,7 +1176,7 @@ fn a_station_that_gave_its_position_gets_a_satellite() {
     app.tab = Tab::Contacts;
     let s = normal(&app);
     // One satellite, on the row of the located station; the card names it too.
-    let rows: Vec<&str> = s.lines().filter(|l| l.contains("\u{1f6f0}\u{fe0f}")).collect();
+    let rows: Vec<&str> = s.lines().filter(|l| l.contains('\u{1f6f0}')).collect();
     assert!(rows.len() == 1 && rows[0].contains("Located"), "{s}");
     assert!(s.contains("       Nowhere"), "{s}");
     app.ascii = true;
