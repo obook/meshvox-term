@@ -9,6 +9,7 @@
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
+use super::settings::region_name;
 use super::{hashtag, kind_label, App, Filter, Ping, Tab, MY_RADIO};
 use crate::config::{MAX_TEXT_BYTES, SCROLL_STEP};
 use crate::map::MapView;
@@ -31,6 +32,10 @@ impl App {
         if self.new_channel.is_some() {
             return self.channel_key(key.code);
         }
+        if self.region_edit.is_some() {
+            self.region_key(key.code);
+            return None;
+        }
         if let Some(conv) = self.delete.take() {
             return self.confirm_delete(conv, key.code);
         }
@@ -48,6 +53,7 @@ impl App {
             (Tab::Chats, KeyCode::PageUp | KeyCode::PageDown) => self.scroll_thread(key.code),
             (Tab::Chats, KeyCode::Char('n')) => self.start_channel(),
             (Tab::Chats, KeyCode::Char('d') | KeyCode::Delete) => self.ask_delete(),
+            (Tab::Chats, KeyCode::Char('r')) => self.start_region(),
             (Tab::Contacts, KeyCode::Up) => self.select(self.selected.saturating_sub(1)),
             (Tab::Contacts, KeyCode::Down) => self.select(self.selected + 1),
             (Tab::Contacts, KeyCode::Enter) => self.write_to_selected(),
@@ -128,6 +134,47 @@ impl App {
             return None;
         }
         Some(ToRadio::AddChannel(name))
+    }
+
+    /// Key r: the panel that sets the region of the open MeshCore channel. An app setting, as
+    /// in MeshVox: it works offline and goes to the radio with each message.
+    fn start_region(&mut self) {
+        let conv = &self.chat;
+        self.notice = if self.firmware != Firmware::MeshCore {
+            Some("Regions are MeshCore only".into())
+        } else if !self.is_channel(conv) {
+            Some("A region applies to channels only".into())
+        } else if self.me.as_ref().is_some_and(|me| me.region.is_none()) {
+            // The firmware answered no default region: it has no region commands.
+            Some("This firmware has no regions".into())
+        } else {
+            self.region_edit = Some(self.regions.get(conv).cloned().unwrap_or_default());
+            return;
+        };
+    }
+
+    /// A key while the region panel is open: Enter keeps the name, empty for the default.
+    fn region_key(&mut self, code: KeyCode) {
+        let Some(name) = self.region_edit.as_mut() else { return };
+        match code {
+            KeyCode::Char(c) if name.len() < 30 => name.push(c),
+            KeyCode::Backspace => {
+                name.pop();
+            }
+            KeyCode::Esc => self.region_edit = None,
+            KeyCode::Enter => match region_name(name) {
+                Ok(region) => {
+                    self.region_edit = None;
+                    match region {
+                        Some(region) => self.regions.insert(self.chat.clone(), region),
+                        None => self.regions.remove(&self.chat),
+                    };
+                }
+                // The panel stays open on an invalid name, as in MeshVox.
+                Err(e) => self.notice = Some(e),
+            },
+            _ => {}
+        }
     }
 
     /// Key d: ask before deleting the open conversation.
@@ -378,9 +425,10 @@ impl App {
         self.scroll = 0;
         // A MeshCore channel's key is "channel:<index>" (radio::convert::channel_conv).
         let channel = conv.strip_prefix("channel:").and_then(|n| n.parse().ok());
+        let region = self.regions.get(&conv).cloned();
         Some(match channel {
-            _ if conv == self.public_conv() => ToRadio::SendChannel { channel: 0, text },
-            Some(channel) => ToRadio::SendChannel { channel, text },
+            _ if conv == self.public_conv() => ToRadio::SendChannel { channel: 0, text, region },
+            Some(channel) => ToRadio::SendChannel { channel, text, region },
             None => ToRadio::SendDirect { prefix: conv, text },
         })
     }

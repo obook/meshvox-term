@@ -164,10 +164,12 @@ pub enum ToRadio {
         prefix: String,
         text: String,
     },
-    /// A message on a channel; 0 is the public one.
+    /// A message on a channel; 0 is the public one. MeshCore floods it in `region` when the
+    /// channel has one, else in the radio's default region.
     SendChannel {
         channel: u8,
         text: String,
+        region: Option<String>,
     },
     /// Status request to a repeater or room; `key` is its full public key in hex.
     Ping {
@@ -220,8 +222,10 @@ impl ToRadio {
     pub fn failed(&self, error: String) -> FromRadio {
         let (conv, text) = match self {
             ToRadio::SendDirect { prefix, text } => (prefix.clone(), text.clone()),
-            ToRadio::SendChannel { channel: 0, text } => (PUBLIC.to_string(), text.clone()),
-            ToRadio::SendChannel { channel, text } => (convert::channel_conv(*channel), text.clone()),
+            ToRadio::SendChannel { channel: 0, text, .. } => (PUBLIC.to_string(), text.clone()),
+            ToRadio::SendChannel { channel, text, .. } => {
+                (convert::channel_conv(*channel), text.clone())
+            }
             ToRadio::Ping { prefix, .. } => {
                 return FromRadio::Pong {
                     prefix: prefix.clone(),

@@ -101,6 +101,9 @@ pub struct App {
     pub channels: HashMap<String, String>,
     /// Every contact name known, from this radio and earlier ones (history::Names), by prefix.
     pub names: HashMap<String, String>,
+    /// The region of each MeshCore channel that has its own, by conversation key (key r in the
+    /// Chats tab); the others flood in the radio's default region.
+    pub regions: HashMap<String, String>,
     pub msgs: Vec<Msg>,
     pub acked: HashSet<String>,
     /// Times my radio heard a repeater relay each of my channel messages, by tag.
@@ -144,6 +147,8 @@ pub struct App {
     pub new_channel: Option<String>,
     /// The conversation to delete once the user says yes (key d in the Chats tab).
     pub delete: Option<String>,
+    /// The region typed for the open channel (key r in the Chats tab); None when not editing.
+    pub region_edit: Option<String>,
     /// Conversation rows hidden below the view; 0 shows the latest messages.
     pub scroll: usize,
     pub view: MapView,
@@ -190,6 +195,7 @@ impl App {
             nodes: vec![],
             channels: HashMap::new(),
             names: HashMap::new(),
+            regions: HashMap::new(),
             msgs: vec![],
             acked: HashSet::new(),
             repeats: HashMap::new(),
@@ -214,6 +220,7 @@ impl App {
             input_at: 0,
             new_channel: None,
             delete: None,
+            region_edit: None,
             scroll: 0,
             view: MapView::default(),
             map_px: FIT_PX,
@@ -248,6 +255,21 @@ impl App {
             Firmware::MeshCore => PUBLIC,
             Firmware::Meshtastic => MT_PUBLIC,
         }
+    }
+
+    /// Whether `conv` is a MeshCore channel, the public one included.
+    pub fn is_channel(&self, conv: &str) -> bool {
+        conv == PUBLIC || conv.starts_with("channel:")
+    }
+
+    /// The region a channel floods in, and whether it is the channel's own (else the radio's
+    /// default); None for a conversation that is not a MeshCore channel, or no region at all.
+    pub fn region_of(&self, conv: &str) -> Option<(&str, bool)> {
+        if let Some(own) = self.regions.get(conv) {
+            return Some((own, true));
+        }
+        let default = self.me.as_ref()?.region.as_ref()?.as_deref()?;
+        self.is_channel(conv).then_some((default, false))
     }
 
     /// The contact list: my radio (with the All filter only), then the nodes the filter

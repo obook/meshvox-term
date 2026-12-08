@@ -96,10 +96,13 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
         ascii_safe(&app.conv_label(&app.chat), app.ascii).into_owned()
     };
     let focused = app.typing;
-    let title = if theme == Theme::Normal {
-        label
-    } else {
-        format!("COMMS // {label}")
+    let title = match (theme, app.region_of(&app.chat)) {
+        (Theme::Normal, None) => label,
+        (Theme::Normal, Some((region, true))) => format!("{label} - region {region}"),
+        (Theme::Normal, Some((region, false))) => format!("{label} - region {region} (default)"),
+        (Theme::Hacker, None) => format!("COMMS // {label}"),
+        (Theme::Hacker, Some((region, true))) => format!("COMMS // {label} [SCOPE {region}]"),
+        (Theme::Hacker, Some((region, false))) => format!("COMMS // {label} [SCOPE {region} DEFAULT]"),
     };
     let block = panel(theme, app.ascii, focused, &title);
     let inner = block.inner(area);

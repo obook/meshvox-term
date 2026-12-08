@@ -47,6 +47,19 @@ pub const PRESETS: [(&str, &str); 27] = [
     ("Vietnam (Deprecated)", "920.25 250 11 5"),
 ];
 
+/// A typed region name, lowercased; None when empty. Region names are public and lowercase:
+/// a letter or digit, then up to 29 letters, digits or hyphens.
+pub fn region_name(text: &str) -> Result<Option<String>, String> {
+    let name = text.trim().to_lowercase();
+    let valid = name.len() <= 30
+        && !name.starts_with('-')
+        && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if !valid {
+        return Err("Region: letters, digits and hyphens, 30 at most".into());
+    }
+    Ok((!name.is_empty()).then_some(name))
+}
+
 /// A setting of my radio, as the console names it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Setting {
@@ -199,18 +212,7 @@ impl Setting {
                     (_, None) => return Err("Longitude: -180 to 180".into()),
                 }
             }
-            Setting::Region => {
-                // Region names are public and lowercase: a letter or digit, then up to 29
-                // letters, digits or hyphens.
-                let name = text.to_lowercase();
-                let valid = name.len() <= 30
-                    && !name.starts_with('-')
-                    && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-                if !valid {
-                    return Err("Region: letters, digits and hyphens, 30 at most".into());
-                }
-                Change::Region((!name.is_empty()).then_some(name))
-            }
+            Setting::Region => Change::Region(region_name(text)?),
             Setting::PathHash => match text.parse::<u8>() {
                 Ok(bytes @ 1..=3) => Change::PathHash(bytes),
                 _ => return Err("Path hash: 1, 2 or 3 bytes".into()),

@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::mpsc::Sender;
 
 use futures::StreamExt;
-use meshcore_rs::commands::Destination;
+use meshcore_rs::commands::{CommandHandler, Destination};
 use meshcore_rs::events::{EventPayload, EventType, LogData};
 use meshcore_rs::PayloadType;
 use meshcore_rs::parsing::hex_encode;
@@ -19,7 +19,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert::{
     change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
-    hashtag_key, my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
+    flood_scope_frame, hashtag_key, my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
 };
 use super::link::now;
 use super::ping::ping;
@@ -42,6 +42,13 @@ pub(super) async fn session(
     // Subscribe first, so no push is missed while starting.
     let mut events = radio.event_stream();
     let (card, pos) = read_card(radio).await?;
+    // A link lost between a channel's region and its message leaves that region in the
+    // radio's RAM; a firmware that reads no default region has no region commands.
+    if card.region.is_some() {
+        if let Err(e) = flood_scope(&*radio.commands().lock().await, None).await {
+            tracing::info!("back to the default region: {e:#}");
+        }
+    }
     announce(tx, Firmware::MeshCore, card, pos, name);
     // The firmware refuses to move its clock back (it answers an error, which meshcore-rs only
     // sees as a timeout); a GPS radio is often a second ahead. A clock not set is no link failure.
@@ -179,6 +186,19 @@ async fn read_card(radio: &MeshCore) -> anyhow::Result<(MyRadio, Option<Pos>)> {
         Err(e) => tracing::info!("default region: {e}"),
     }
     Ok((card, pos_from_micro(me.adv_lat, me.adv_lon)))
+}
+
+/// Flood in `region` from now on, or in the default region again (None).
+async fn flood_scope(cmd: &CommandHandler, region: Option<&str>) -> anyhow::Result<()> {
+    let reply = cmd
+        .send_multi(
+            &flood_scope_frame(region),
+            &[EventType::Ok, EventType::Error],
+            meshcore_rs::commands::DEFAULT_TIMEOUT,
+        )
+        .await?;
+    anyhow::ensure!(reply.event_type == EventType::Ok, "the radio refused it");
+    Ok(())
 }
 
 /// Write one setting to the radio. An Error reply is a refusal, not a timeout.
@@ -425,15 +445,26 @@ pub(super) async fn send(
                 ack: Some(hex_encode(&info.expected_ack)),
             }
         }
-        ToRadio::SendChannel { channel, text } => {
+        ToRadio::SendChannel { channel, text, region } => {
             // My timestamp, not the radio's: the repeats heard carry it.
             let sent_at = ts as u32;
-            radio
-                .commands()
-                .lock()
-                .await
-                .send_channel_msg(*channel, text, Some(sent_at))
-                .await?;
+            // One lock for the region, the message and the way back: nothing else is sent
+            // inside the region, which also applies to direct messages and pings.
+            let cmd = radio.commands().lock().await;
+            if let Some(region) = region {
+                // Never sent outside its region: a refused region fails the message.
+                flood_scope(&cmd, Some(region))
+                    .await
+                    .map_err(|e| anyhow::anyhow!("region {region} refused: {e:#}"))?;
+            }
+            let sent = cmd.send_channel_msg(*channel, text, Some(sent_at)).await;
+            if region.is_some() {
+                if let Err(e) = flood_scope(&cmd, None).await {
+                    tracing::warn!("back to the default region: {e:#}");
+                }
+            }
+            drop(cmd);
+            sent?;
             let tag = channel_tag(*channel, sent_at);
             // Repeats come within seconds: an old message no longer needs its entry.
             if ours.len() >= 64 {

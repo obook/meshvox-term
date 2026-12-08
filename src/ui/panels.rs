@@ -125,6 +125,10 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("Enter", "join", "JOIN"),
             ("Esc", "cancel", "ABORT"),
         ],
+        (Tab::Chats, _) if app.region_edit.is_some() => vec![
+            ("Enter", "save", "COMMIT"),
+            ("Esc", "cancel", "ABORT"),
+        ],
         (Tab::Chats, _) if app.delete.is_some() => {
             vec![("y", "delete", "CONFIRM"), ("other key", "keep", "ABORT")]
         }
@@ -138,6 +142,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("Enter", "write", "COMPOSE"),
             ("PgUp/PgDn", "scroll", "SCROLLBACK"),
             ("n", "new channel", "JOIN"),
+            ("r", "region", "SCOPE"),
             ("d", "delete", "PURGE"),
         ],
         (Tab::Contacts, _) => vec![
@@ -175,7 +180,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
         ],
         (Tab::Device, _) => vec![(":", "commands", "CONSOLE"), ("p", "pair", "PAIR")],
     };
-    let panel_open = app.new_channel.is_some() || app.delete.is_some();
+    let panel_open = app.new_channel.is_some() || app.delete.is_some() || app.region_edit.is_some();
     if !app.typing && !app.console && !panel_open && !matches!(app.pairing, Some(Pairing::Pin(_))) {
         keys.extend([("1-4", "tabs", "TABS"), ("q", "quit", "EXIT")]);
     }

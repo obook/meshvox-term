@@ -184,6 +184,12 @@ Keys:
   with or without `#` (`test` and `#test` are the same channel, `#test`),
   then Enter; Esc cancels. Everyone who types the same name, with the same
   case, is in the same channel
+- `r` in the Chats tab (MeshCore): set the region of the open channel, the
+  public one included (`fr-33`). Its messages then flood only in that
+  region. Leave it empty to go back to the radio's default region (`set
+  region`); Esc cancels. The chat list and the conversation title show
+  each channel's region, the default one in gray. A radio that refuses the
+  region does not send the message
 - `d` or Delete in the Chats tab: delete the open conversation, after `y`
   in the panel that asks (any other key keeps it). Its messages are erased
   from the history, and a MeshCore channel also leaves the radio. The
@@ -215,7 +221,8 @@ Outside the input line only, the digits switch tabs and `q` quits.
 
 - Messages: `~/.local/share/meshvox-term/history.jsonl`
 - Last names the radio gave (channels and contacts), shown before it
-  answers: `~/.local/share/meshvox-term/names.json`
+  answers, and the channels' regions:
+  `~/.local/share/meshvox-term/names.json`
 - Map tiles: `~/.cache/meshvox-term/tiles-ign/` (Plan IGN) and
   `~/.cache/meshvox-term/tiles/` (OpenStreetMap)
 - Log: `$XDG_RUNTIME_DIR/meshvox-term.log`

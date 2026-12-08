@@ -1114,3 +1114,25 @@ fn map_drops_the_erase_before_a_sixel_image() {
     assert!(after.starts_with("\x1bP"), "{after:.40?}");
     assert!(before.ends_with(after), "the image itself is kept");
 }
+
+#[test]
+fn a_channel_region_shows_in_the_list_and_the_title() {
+    let mut app = App::new("x", vec![]);
+    app.channels.insert("channel:1".into(), "#test".into());
+    app.regions.insert("channel:1".into(), "fr-33".into());
+    app.unread.insert("channel:1".into(), 2);
+    let s = normal(&app);
+    assert!(s.lines().any(|l| l.contains("# test") && l.contains("fr-33 2")), "{s}");
+    app.chat = "channel:1".into();
+    assert!(normal(&app).contains("# test - region fr-33"));
+    assert!(screen(&app).contains("COMMS // # test [SCOPE fr-33]"));
+    // The other channels show the radio's default region; a contact shows none.
+    app.me = Some(MyRadio { region: Some(Some("fr".into())), ..Default::default() });
+    app.chat = "public".into();
+    let s = normal(&app);
+    assert!(s.lines().any(|l| l.contains("# Public") && l.contains(" fr ")), "{s}");
+    assert!(s.contains("# Public - region fr (default)"));
+    assert!(screen(&app).contains("[SCOPE fr DEFAULT]"));
+    app.chat = "a4cb8fcbd941".into();
+    assert!(!normal(&app).contains("a4cb8fcbd941 - region"));
+}

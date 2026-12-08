@@ -34,15 +34,17 @@ pub fn run_tui(
     let mut saved = history::Names {
         channels: app.channels.clone(),
         nodes: app.names.clone(),
+        regions: app.regions.clone(),
     };
     while !app.quit {
         while let Ok(update) = rx.try_recv() {
             app.apply(update);
         }
-        if app.channels != saved.channels || app.names != saved.nodes {
+        if app.channels != saved.channels || app.names != saved.nodes || app.regions != saved.regions {
             saved = history::Names {
                 channels: app.channels.clone(),
                 nodes: app.names.clone(),
+                regions: app.regions.clone(),
             };
             if let Err(e) = history::save_names(names_path, &saved) {
                 tracing::warn!("names not saved: {e}");

@@ -50,6 +50,9 @@ pub enum Record {
 pub struct Names {
     pub channels: HashMap<String, String>,
     pub nodes: HashMap<String, String>,
+    /// The region of each channel that has its own (App::regions); missing in older files.
+    #[serde(default)]
+    pub regions: HashMap<String, String>,
 }
 
 /// The names file, next to the history.
@@ -278,9 +281,13 @@ mod tests {
         let names = Names {
             channels: HashMap::from([("channel:1".into(), "#test".into())]),
             nodes: HashMap::from([("a4cb8fcbd941".into(), "Alice".into())]),
+            regions: HashMap::from([("channel:1".into(), "fr-33".into())]),
         };
         save_names(&path, &names).unwrap();
         assert_eq!(load_names(&path), names);
+        // A file saved before the regions still loads its names.
+        std::fs::write(&path, r##"{"channels":{"channel:1":"#test"},"nodes":{}}"##).unwrap();
+        assert_eq!(load_names(&path).channels, names.channels);
         std::fs::write(&path, "{broken").unwrap();
         assert_eq!(load_names(&path), Names::default());
     }

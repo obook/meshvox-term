@@ -319,7 +319,7 @@ fn enter_sends_to_the_open_conversation() {
     type_text(&mut app, "hi");
     assert_eq!(
         press(&mut app, KeyCode::Enter),
-        Some(ToRadio::SendChannel { channel: 0, text: "hi".into() })
+        Some(ToRadio::SendChannel { channel: 0, text: "hi".into(), region: None })
     );
     assert_eq!(app.input, "");
     app.chat = ALICE.into();
@@ -437,7 +437,7 @@ fn a_message_goes_to_its_meshcore_channel() {
     type_text(&mut app, "hi");
     assert_eq!(
         press(&mut app, KeyCode::Enter),
-        Some(ToRadio::SendChannel { channel: 1, text: "hi".into() })
+        Some(ToRadio::SendChannel { channel: 1, text: "hi".into(), region: None })
     );
     // Meshtastic channels other than the first are still read only.
     app.apply(FromRadio::Firmware(Firmware::Meshtastic));
@@ -1076,7 +1076,7 @@ fn enter_on_the_meshtastic_public_row_sends_public() {
     type_text(&mut app, "hi");
     assert_eq!(
         press(&mut app, KeyCode::Enter),
-        Some(ToRadio::SendChannel { channel: 0, text: "hi".into() })
+        Some(ToRadio::SendChannel { channel: 0, text: "hi".into(), region: None })
     );
 }
 
@@ -1353,4 +1353,72 @@ fn lora_presets_are_values_the_radio_takes() {
     );
     assert!(Setting::Lora.parse("preset 0", &me).is_err());
     assert!(Setting::Lora.parse("preset 28", &me).is_err());
+}
+
+#[test]
+fn key_r_gives_the_open_channel_its_own_region() {
+    let mut app = connected();
+    app.typing = false;
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.region_edit.as_deref(), Some(""));
+    type_text(&mut app, "FR-33");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.region_edit, None);
+    assert_eq!(app.regions.get(PUBLIC).map(String::as_str), Some("fr-33"));
+    app.typing = true;
+    type_text(&mut app, "hi");
+    assert_eq!(
+        press(&mut app, KeyCode::Enter),
+        Some(ToRadio::SendChannel { channel: 0, text: "hi".into(), region: Some("fr-33".into()) })
+    );
+    // The panel opens on the region; an invalid name keeps it open, empty clears it.
+    app.typing = false;
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.region_edit.as_deref(), Some("fr-33"));
+    type_text(&mut app, "!");
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(app.region_edit.as_deref(), Some("fr-33!"));
+    assert!(app.notice.is_some());
+    for _ in 0..6 {
+        press(&mut app, KeyCode::Backspace);
+    }
+    press(&mut app, KeyCode::Enter);
+    assert!(app.regions.is_empty());
+    // Esc changes nothing.
+    press(&mut app, KeyCode::Char('r'));
+    type_text(&mut app, "fr");
+    press(&mut app, KeyCode::Esc);
+    assert!(app.region_edit.is_none() && app.regions.is_empty());
+}
+
+#[test]
+fn a_channel_region_goes_with_its_messages_and_its_deletion() {
+    let mut app = connected();
+    app.apply(FromRadio::Record(incoming("channel:1", "Bob: yo")));
+    app.chat = "channel:1".into();
+    app.regions.insert("channel:1".into(), "fr-33".into());
+    type_text(&mut app, "hi");
+    assert_eq!(
+        press(&mut app, KeyCode::Enter),
+        Some(ToRadio::SendChannel { channel: 1, text: "hi".into(), region: Some("fr-33".into()) })
+    );
+    app.apply(FromRadio::Deleted("channel:1".into()));
+    assert!(app.regions.is_empty());
+}
+
+#[test]
+fn key_r_is_refused_where_no_region_applies() {
+    let mut app = connected();
+    app.typing = false;
+    app.chat = ALICE.into();
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.notice.as_deref(), Some("A region applies to channels only"));
+    app.chat = PUBLIC.into();
+    app.me = Some(MyRadio { region: None, ..my_radio() });
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.notice.as_deref(), Some("This firmware has no regions"));
+    app.apply(FromRadio::Firmware(Firmware::Meshtastic));
+    press(&mut app, KeyCode::Char('r'));
+    assert_eq!(app.notice.as_deref(), Some("Regions are MeshCore only"));
+    assert!(app.region_edit.is_none());
 }

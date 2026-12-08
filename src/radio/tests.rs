@@ -153,7 +153,7 @@ fn failed_send_names_its_conversation() {
         FromRadio::SendFailed { conv, text, error }
             if conv == "a4cb8fcbd941" && text == "hi" && error == "timeout"
     ));
-    let public = ToRadio::SendChannel { channel: 0, text: "yo".into() }.failed("x".into());
+    let public = ToRadio::SendChannel { channel: 0, text: "yo".into(), region: None }.failed("x".into());
     assert!(
         matches!(public, FromRadio::SendFailed { conv, text, .. } if conv == PUBLIC && text == "yo")
     );
@@ -374,6 +374,14 @@ fn bit_0_of_the_flags_is_the_favorite() {
         };
         assert_eq!(Node::from(&c).favorite, favorite, "flags {flags}");
     }
+}
+
+#[test]
+fn the_flood_scope_frame_carries_the_key_of_the_region() {
+    assert_eq!(flood_scope_frame(None), [54, 0]);
+    let frame = flood_scope_frame(Some("fr-33"));
+    assert_eq!(frame[..2], [54, 0]);
+    assert_eq!(frame[2..], hashtag_key("fr-33"));
 }
 
 #[test]

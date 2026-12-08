@@ -60,6 +60,8 @@ impl App {
             FromRadio::Deleted(conv) => {
                 self.msgs.retain(|m| m.conv != conv);
                 self.unread.remove(&conv);
+                // The slot may take another channel: it must not inherit this one's region.
+                self.regions.remove(&conv);
                 if self.chat == conv {
                     self.chat = self.public_conv().into();
                     self.scroll = 0;
@@ -80,6 +82,7 @@ impl App {
                     self.console = false;
                     self.new_channel = None;
                     self.delete = None;
+                    self.region_edit = None;
                     self.tab = Tab::Device;
                 }
                 self.pairing = Some(state);

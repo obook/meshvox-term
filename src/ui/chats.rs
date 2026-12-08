@@ -1,7 +1,7 @@
 //! ui/chats.rs
 //! The conversation list of the Chats tab: the public channel, then the conversations,
 //! latest first, each with its last message and its unread count; and the panel that asks
-//! for a new channel's name or before a delete.
+//! for a new channel's name, a channel's region, or before a delete.
 //!
 //! Author: O. Booklage
 //! Date: November 2026
@@ -33,7 +33,10 @@ pub(super) fn draw_chats(frame: &mut Frame, app: &App, area: Rect, theme: Theme)
                 Theme::Hacker if r.conv == app.public_conv() => "#PUBLIC".to_string(),
                 _ => ascii_safe(&r.label, app.ascii).into_owned(),
             };
-            let label = cells(&label, width.saturating_sub(unread.len()));
+            // As in MeshVox: the name is cut first, its region and unread count stay. The
+            // radio's default region is fainter than a channel's own.
+            let (region, own) = app.region_of(&r.conv).map_or((String::new(), false), |(r, own)| (format!(" {r}"), own));
+            let label = cells(&label, width.saturating_sub(unread.len() + region.len()));
             let name = Line::from(vec![
                 // Unread or online: bold.
                 Span::styled(
@@ -44,6 +47,7 @@ pub(super) fn draw_chats(frame: &mut Frame, app: &App, area: Rect, theme: Theme)
                         text(theme)
                     },
                 ),
+                Span::styled(region, if own { text(theme) } else { faint(theme) }),
                 Span::styled(unread, strong(theme)),
             ]);
             let last = Line::styled(
@@ -80,8 +84,8 @@ pub(super) fn draw_chats(frame: &mut Frame, app: &App, area: Rect, theme: Theme)
     frame.render_stateful_widget(list, area, &mut ListState::default().with_selected(selected));
 }
 
-/// The panel over the Chats tab: the name of a new channel (key n), or the question before a
-/// delete (key d).
+/// The panel over the Chats tab: the name of a new channel (key n), the region of the open
+/// channel (key r), or the question before a delete (key d).
 pub(super) fn draw_chat_panel(frame: &mut Frame, app: &App, area: Rect, theme: Theme) {
     let normal = theme == Theme::Normal;
     let (title, lines) = if let Some(typed) = &app.new_channel {
@@ -93,6 +97,15 @@ pub(super) fn draw_chat_panel(frame: &mut Frame, app: &App, area: Rect, theme: T
         ]);
         let help = "Same name, same case: same channel for all";
         (if normal { "New channel" } else { "JOIN CHANNEL" }, vec![name, Line::styled(help, faint(theme))])
+    } else if let Some(typed) = &app.region_edit {
+        let cursor = if normal || app.ascii { "_" } else { "█" };
+        let name = Line::from(vec![
+            Span::styled("Region: ", strong(theme)),
+            Span::styled(ascii_safe(typed, app.ascii).into_owned(), text(theme)),
+            Span::styled(cursor, text(theme).add_modifier(Modifier::SLOW_BLINK)),
+        ]);
+        let help = "Its messages flood only there. Empty: the radio's default region";
+        (if normal { "Channel region" } else { "SCOPE" }, vec![name, Line::styled(help, faint(theme))])
     } else if let Some(conv) = &app.delete {
         let label = ascii_safe(&app.conv_label(conv), app.ascii).into_owned();
         let erased = if conv.starts_with("channel:") {

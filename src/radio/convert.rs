@@ -136,6 +136,13 @@ pub fn hashtag_key(name: &str) -> [u8; 16] {
     key
 }
 
+/// CMD_SET_FLOOD_SCOPE: the region of the next floods, until cleared; None goes back to the
+/// default region. Not meshcore-rs set_flood_scope, which sends the name instead of its key.
+pub fn flood_scope_frame(region: Option<&str>) -> Vec<u8> {
+    let key = region.map(hashtag_key);
+    [&[54, 0][..], key.as_ref().map_or(&[][..], |k| &k[..])].concat()
+}
+
 /// Firmware CMD_GET_DEFAULT_FLOOD_SCOPE; meshcore-rs does not know it.
 pub const CMD_GET_DEFAULT_REGION: u8 = 64;
 

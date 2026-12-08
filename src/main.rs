@@ -127,7 +127,7 @@ fn main() -> anyhow::Result<()> {
     let mut app = app::App::new(&label, records);
     let names_path = history::names_path(&history_path);
     let names = history::load_names(&names_path);
-    (app.channels, app.names) = (names.channels, names.nodes);
+    (app.channels, app.names, app.regions) = (names.channels, names.nodes, names.regions);
     app.ascii = cli.console || is_console(std::env::var("TERM").ok().as_deref());
     let _ = TUI_LOG.set(std::fs::File::create(log_path())?);
     // The Linux console shows the map on its framebuffer when the app may write it.
