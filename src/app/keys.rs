@@ -331,20 +331,16 @@ impl App {
             self.notice = Some("That is your own radio".into());
             return None;
         }
-        // MeshCore asks repeaters and rooms for their status; Meshtastic traces the route to
-        // any node.
-        let meshtastic = self.firmware == Firmware::Meshtastic;
-        let Some(node) = self
-            .nodes
-            .iter()
-            .find(|n| n.prefix == conv && (meshtastic || n.kind != NodeKind::Chat))
-        else {
-            self.notice = Some("PING: repeaters and rooms only".into());
+        // MeshCore asks repeaters and rooms for their status, and a companion or sensor for a
+        // path discovery; Meshtastic traces the route to any node.
+        let Some(node) = self.nodes.iter().find(|n| n.prefix == conv) else {
+            self.notice = Some("PING: not in the radio's contacts".into());
             return None;
         };
         let cmd = ToRadio::Ping {
             key: node.key.clone(),
             prefix: node.prefix.clone(),
+            companion: !matches!(node.kind, NodeKind::Repeater | NodeKind::Room),
         };
         self.pings.insert(conv, Ping::Waiting);
         Some(cmd)

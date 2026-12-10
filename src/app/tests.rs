@@ -682,23 +682,20 @@ fn p_pings_the_selected_room_or_repeater() {
         press(&mut app, KeyCode::Char('p')),
         Some(ToRadio::Ping {
             key: format!("{prefix}-key"),
-            prefix: prefix.into()
+            prefix: prefix.into(),
+            companion: false
         })
     );
     assert_eq!(app.pings.get(prefix), Some(&Ping::Waiting));
 }
 
 #[test]
-fn p_on_a_person_explains() {
+fn p_on_a_person_asks_for_a_path_discovery() {
     let mut app = connected();
     app.typing = false;
     app.tab = Tab::Map;
     app.selected = 0;
-    assert_eq!(press(&mut app, KeyCode::Char('p')), None);
-    assert_eq!(
-        app.notice.as_deref(),
-        Some("PING: repeaters and rooms only")
-    );
+    assert!(matches!(press(&mut app, KeyCode::Char('p')), Some(ToRadio::Ping { companion: true, .. })));
 }
 
 #[test]
@@ -1101,7 +1098,8 @@ fn meshtastic_pings_any_node() {
         press(&mut app, KeyCode::Char('p')),
         Some(ToRadio::Ping {
             key: "mt:!0badcafe-key".into(),
-            prefix: "mt:!0badcafe".into()
+            prefix: "mt:!0badcafe".into(),
+            companion: true
         })
     );
 }

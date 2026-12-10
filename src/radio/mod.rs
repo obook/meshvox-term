@@ -181,10 +181,12 @@ pub enum ToRadio {
         text: String,
         region: Option<String>,
     },
-    /// Status request to a repeater or room; `key` is its full public key in hex.
+    /// Status request to a repeater or room; `key` is its full public key in hex. On MeshCore,
+    /// a `companion` (or a sensor) answers a path discovery instead.
     Ping {
         key: String,
         prefix: String,
+        companion: bool,
     },
     /// Advert of my radio: to the whole network (flood), or to the neighbours only (zero hop).
     Advert {

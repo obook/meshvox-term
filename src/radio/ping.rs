@@ -1,5 +1,6 @@
 //! radio/ping.rs
-//! Ping of a repeater or room: a guest login, then a status request, in a task of its own.
+//! Ping of a repeater or room: a guest login, then a status request; of a companion: a path
+//! discovery. In a task of its own.
 //!
 //! Author: O. Booklage
 //! Date: October 2026
@@ -12,21 +13,26 @@ use std::time::Instant;
 
 use meshcore_rs::commands::{CommandHandler, Destination};
 use meshcore_rs::events::{EventDispatcher, EventPayload, EventType, MeshCoreEvent};
-use meshcore_rs::parsing::hex_encode;
+use meshcore_rs::parsing::{hex_decode, hex_encode};
 use meshcore_rs::{BinaryReqType, MeshCore};
 use tokio::sync::Mutex;
 
 use super::{FromRadio, Ping};
 use crate::config::PING_TIMEOUT;
 
-/// Ping a repeater or room in a task of its own, so the session keeps handling messages
-/// meanwhile. The result reaches the interface as FromRadio::Pong.
-pub(super) fn ping(radio: &MeshCore, key: &str, prefix: &str, tx: &Sender<FromRadio>) {
+/// Ping a node in a task of its own, so the session keeps handling messages meanwhile. The
+/// result reaches the interface as FromRadio::Pong.
+pub(super) fn ping(radio: &MeshCore, key: &str, prefix: &str, companion: bool, tx: &Sender<FromRadio>) {
     let commands = radio.commands().clone();
     let dispatcher = radio.dispatcher().clone();
     let (key, prefix, tx) = (key.to_string(), prefix.to_string(), tx.clone());
     tokio::spawn(async move {
-        let ping = match login_then_status(commands, dispatcher, key).await {
+        let answer = if companion {
+            discover_path(commands, dispatcher, &key).await
+        } else {
+            login_then_status(commands, dispatcher, key).await
+        };
+        let ping = match answer {
             Ok(pong) => pong,
             Err(e) => {
                 tracing::info!("ping {prefix}: {e:#}");
@@ -84,4 +90,64 @@ async fn login_then_status(
         }),
         _ => anyhow::bail!("timeout"),
     }
+}
+
+/// Frame of a path discovery: [0x34][0][32-byte key].
+const CMD_PATH_DISCOVERY: u8 = 0x34;
+/// Its answer, pushed later: [0x8D][0][6-byte key prefix][path out][path back], each path
+/// as its encoded length (hops in the low 6 bits, hop size - 1 in the top 2) then its hops.
+const PUSH_PATH_DISCOVERY: u8 = 0x8D;
+
+/// A companion answers a path discovery, as in MeshVox: the time the answer took, and the
+/// hops of the path out. meshcore-rs passes the answer on as raw bytes.
+async fn discover_path(
+    commands: Arc<Mutex<CommandHandler>>,
+    dispatcher: Arc<EventDispatcher>,
+    key: &str,
+) -> anyhow::Result<Ping> {
+    let pub_key = hex_decode(key)?;
+    let prefix = pub_key.get(..6).ok_or_else(|| anyhow::anyhow!("bad key"))?.to_vec();
+    // Listen before sending, so a quick answer is not missed.
+    let mut events = dispatcher.receiver();
+    let start = Instant::now();
+    let mut frame = vec![CMD_PATH_DISCOVERY, 0];
+    frame.extend_from_slice(&pub_key);
+    let reply = commands
+        .lock()
+        .await
+        .send_multi(&frame, &[EventType::MsgSent, EventType::Error], meshcore_rs::commands::DEFAULT_TIMEOUT)
+        .await?;
+    anyhow::ensure!(reply.event_type == EventType::MsgSent, "the radio refused it");
+    let answer = async {
+        loop {
+            match events.recv().await {
+                Ok(MeshCoreEvent { payload: EventPayload::Bytes(bytes), .. }) => {
+                    if let Some(hops) = path_answer(&bytes, &prefix) {
+                        return Some(hops);
+                    }
+                }
+                Ok(_) => {}
+                // A burst of heard packets can outrun this listener: keep listening.
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            }
+        }
+    };
+    match tokio::time::timeout(PING_TIMEOUT, answer).await {
+        Ok(Some(hops)) => Ok(Ping::Trace {
+            rtt_ms: start.elapsed().as_millis() as u64,
+            hops,
+            snr: None,
+        }),
+        _ => anyhow::bail!("timeout"),
+    }
+}
+
+/// The hops of the path out, if `frame` is the path discovery answer of the node `prefix`.
+pub(super) fn path_answer(frame: &[u8], prefix: &[u8]) -> Option<u8> {
+    let (&code, rest) = frame.split_first()?;
+    if code != PUSH_PATH_DISCOVERY || rest.get(1..7)? != prefix {
+        return None;
+    }
+    Some(rest.get(7)? & 0x3F)
 }

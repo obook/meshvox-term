@@ -172,6 +172,7 @@ fn failed_send_names_its_conversation() {
     let ping = ToRadio::Ping {
         key: "k".into(),
         prefix: "abc".into(),
+        companion: false,
     }
     .failed("radio task stopped".into());
     assert!(
@@ -519,4 +520,18 @@ fn a_flood_packet_names_the_relays_it_came_through() {
     assert_eq!(relay_hashes(&header(RouteType::Flood, 1)), ["ab", "cd", "01", "02"]);
     assert_eq!(relay_hashes(&header(RouteType::TransportFlood, 2)), ["abcd", "0102"]);
     assert!(relay_hashes(&header(RouteType::Direct, 1)).is_empty(), "the route ahead");
+}
+
+#[test]
+fn a_path_discovery_answer_gives_the_hops_out() {
+    use super::ping::path_answer;
+    let prefix = [0xa4, 0xcb, 0x8f, 0xcb, 0xd9, 0x41];
+    // Two 1-byte hops out, one back.
+    let mut frame = vec![0x8D, 0];
+    frame.extend(prefix);
+    frame.extend([2, 0xab, 0xcd, 1, 0xef]);
+    assert_eq!(path_answer(&frame, &prefix), Some(2));
+    assert_eq!(path_answer(&frame, &[0; 6]), None, "another node's answer");
+    frame[0] = 0x8C;
+    assert_eq!(path_answer(&frame, &prefix), None, "another push");
 }

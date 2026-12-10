@@ -749,7 +749,6 @@ impl MessageReader {
                     self.dispatcher.emit(event).await;
                 }
             }
-            PacketType::PathDiscoveryResponse => {}
             _ => {
                 // Unknown packet type - emit raw data
                 tracing::debug!("Unknown packet type: {:?}", packet_type);

@@ -105,8 +105,8 @@ pub(super) async fn session(
                 if cmd == ToRadio::Pair {
                     return Err(PairAsked.into());
                 }
-                if let ToRadio::Ping { key, prefix } = &cmd {
-                    ping(radio, key, prefix, tx);
+                if let ToRadio::Ping { key, prefix, companion } = &cmd {
+                    ping(radio, key, prefix, *companion, tx);
                     continue;
                 }
                 if cmd == ToRadio::Refresh {

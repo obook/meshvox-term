@@ -198,8 +198,10 @@ Keys:
   public channel stays
 - Arrows: pan the map; `+` and `-`: zoom; `[` and `]`: previous or next
   node (Map)
-- `p`: ping the selected node (MeshCore repeater or room), or trace the
-  route to it (Meshtastic), from the Contacts and Map tabs
+- `p`: ping the selected node, from the Contacts and Map tabs: a status
+  request to a MeshCore repeater or room, a path discovery to a MeshCore
+  companion or sensor (the card shows the hops out), a traceroute on
+  Meshtastic
 - `f`: set or clear the favorite mark of the selected node on the radio
   (MeshCore), from the Contacts and Map tabs
 - `s` in the Map tab, Hacker look: turn the radar sweep on or off
