@@ -84,6 +84,12 @@ impl App {
             }
             FromRadio::Channels(names) => self.channels = names,
             FromRadio::Record(Record::Ack { tag }) => {
+                // The receipt of a direct message proves its recipient heard me just now, as
+                // in MeshVox.
+                let to = self.msgs.iter().rev().find(|m| m.outgoing && m.ack.as_deref() == Some(tag.as_str()));
+                if let Some(i) = to.and_then(|m| self.nodes.iter().position(|n| n.prefix == m.conv)) {
+                    self.heard(i, u32::try_from(chrono::Utc::now().timestamp()).unwrap_or(0));
+                }
                 self.acked.insert(tag);
             }
             FromRadio::Record(Record::Repeat { tag }) => *self.repeats.entry(tag).or_default() += 1,

@@ -1502,3 +1502,14 @@ fn f_flips_a_favorite_without_dating_the_node() {
     assert_eq!(app.nodes[i].heard, 2000);
     assert!(app.rewritten.is_empty());
 }
+
+#[test]
+fn the_receipt_of_my_message_dates_its_recipient() {
+    let mut app = connected();
+    let sent = Msg { ts: 0, conv: ALICE.into(), from: "me".into(), text: "hi".into(), outgoing: true, ack: Some("01020304".into()) };
+    app.apply(FromRadio::Record(Record::Msg(sent)));
+    let alice = app.nodes.iter().position(|n| n.prefix == ALICE).unwrap();
+    assert_eq!(app.nodes[alice].heard, 0, "sending proves nothing");
+    app.apply(FromRadio::Record(Record::Ack { tag: "01020304".into() }));
+    assert_ne!(app.nodes[alice].heard, 0);
+}

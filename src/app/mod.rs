@@ -111,7 +111,8 @@ pub struct App {
     /// Last ping of each node, by prefix.
     pub pings: HashMap<String, Ping>,
     /// When the app last heard each node this session, by key: a repeater or room a flood
-    /// packet came through, a person who sent me a direct message, a node that answered a ping. A contacts refresh brings
+    /// packet came through, a person who sent me a direct message or acknowledged mine, a node
+    /// that answered a ping. A contacts refresh brings
     /// the radio's older date back: this one wins.
     pub seen: HashMap<String, u32>,
     /// Contacts a favorite change rewrote, by key: the date the radio gave them then, and when
