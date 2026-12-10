@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use meshcore_rs::commands::{CommandHandler, Destination};
 use meshcore_rs::events::{EventDispatcher, EventPayload, EventType, MeshCoreEvent};
@@ -44,28 +44,27 @@ pub(super) fn ping(radio: &MeshCore, key: &str, prefix: &str, companion: bool, t
 }
 
 /// A repeater only answers clients in its access list, and a login with an empty password
-/// joins it as a guest unless the owner set a guest password. Each answer is awaited at
-/// most PING_TIMEOUT.
+/// joins it as a guest unless the owner set a guest password. Each answer is awaited as
+/// long as answer_within() says.
 async fn login_then_status(
     commands: Arc<Mutex<CommandHandler>>,
     dispatcher: Arc<EventDispatcher>,
     key: String,
 ) -> anyhow::Result<Ping> {
-    commands
+    let sent = commands
         .lock()
         .await
         .send_login(Destination::Hex(key.clone()), "")
         .await?;
+    let wait = answer_within(sent.suggested_timeout);
     let no_filter = HashMap::new;
-    let success =
-        dispatcher.wait_for_event(Some(EventType::LoginSuccess), no_filter(), PING_TIMEOUT);
-    let failure =
-        dispatcher.wait_for_event(Some(EventType::LoginFailed), no_filter(), PING_TIMEOUT);
+    let success = dispatcher.wait_for_event(Some(EventType::LoginSuccess), no_filter(), wait);
+    let failure = dispatcher.wait_for_event(Some(EventType::LoginFailed), no_filter(), wait);
     // shortcut: login results name no node; fine with one ping at a time.
     tokio::select! {
         Some(_) = success => {}
         Some(_) = failure => anyhow::bail!("login refused"),
-        else => anyhow::bail!("timeout"),
+        else => anyhow::bail!("no login answer"),
     }
 
     let start = Instant::now();
@@ -76,7 +75,8 @@ async fn login_then_status(
         .send_binary_req(request, BinaryReqType::Status)
         .await?;
     let filters = HashMap::from([("tag".to_string(), hex_encode(&sent.expected_ack))]);
-    let answer = dispatcher.wait_for_event(Some(EventType::StatusResponse), filters, PING_TIMEOUT);
+    let wait = answer_within(sent.suggested_timeout);
+    let answer = dispatcher.wait_for_event(Some(EventType::StatusResponse), filters, wait);
     match answer.await {
         Some(MeshCoreEvent {
             payload: EventPayload::Status(status),
@@ -88,8 +88,14 @@ async fn login_then_status(
             uptime: status.uptime,
             noise: status.noise_floor,
         }),
-        _ => anyhow::bail!("timeout"),
+        _ => anyhow::bail!("no status answer"),
     }
+}
+
+/// How long to wait for an answer: the time the radio expects for this route, with the
+/// margin meshcore_py gives it, but never less than PING_TIMEOUT.
+pub(super) fn answer_within(suggested_ms: u32) -> Duration {
+    PING_TIMEOUT.max(Duration::from_millis(u64::from(suggested_ms) * 5 / 4))
 }
 
 /// Frame of a path discovery: [0x34][0][32-byte key].
@@ -117,7 +123,9 @@ async fn discover_path(
         .await
         .send_multi(&frame, &[EventType::MsgSent, EventType::Error], meshcore_rs::commands::DEFAULT_TIMEOUT)
         .await?;
-    anyhow::ensure!(reply.event_type == EventType::MsgSent, "the radio refused it");
+    let EventPayload::MsgSent(sent) = reply.payload else {
+        anyhow::bail!("the radio refused it");
+    };
     let answer = async {
         loop {
             match events.recv().await {
@@ -133,13 +141,13 @@ async fn discover_path(
             }
         }
     };
-    match tokio::time::timeout(PING_TIMEOUT, answer).await {
+    match tokio::time::timeout(answer_within(sent.suggested_timeout), answer).await {
         Ok(Some(hops)) => Ok(Ping::Trace {
             rtt_ms: start.elapsed().as_millis() as u64,
             hops,
             snr: None,
         }),
-        _ => anyhow::bail!("timeout"),
+        _ => anyhow::bail!("no answer"),
     }
 }
 

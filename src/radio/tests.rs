@@ -535,3 +535,11 @@ fn a_path_discovery_answer_gives_the_hops_out() {
     frame[0] = 0x8C;
     assert_eq!(path_answer(&frame, &prefix), None, "another push");
 }
+
+#[test]
+fn a_long_route_waits_longer_than_the_floor() {
+    use super::ping::answer_within;
+    use crate::config::PING_TIMEOUT;
+    assert_eq!(answer_within(4000), PING_TIMEOUT, "a short route keeps the floor");
+    assert_eq!(answer_within(32_000), std::time::Duration::from_secs(40));
+}
