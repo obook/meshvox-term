@@ -156,9 +156,14 @@ pub(super) fn kind_name(kind: NodeKind) -> &'static str {
     }
 }
 
+/// Local time of a Unix timestamp.
+pub(super) fn local(ts: i64) -> Option<chrono::DateTime<chrono::Local>> {
+    chrono::Local.timestamp_opt(ts, 0).single()
+}
+
 /// "22:39" today, "08/12 22:39" another day: local time of a Unix timestamp.
 pub(super) fn hhmm(ts: i64) -> String {
-    let Some(time) = chrono::Local.timestamp_opt(ts, 0).single() else {
+    let Some(time) = local(ts) else {
         return String::new();
     };
     let format = if time.date_naive() == chrono::Local::now().date_naive() {
@@ -167,6 +172,16 @@ pub(super) fn hhmm(ts: i64) -> String {
         "%d/%m %H:%M"
     };
     time.format(format).to_string()
+}
+
+/// The header above a day's messages, as in MeshVox: "Today", "Yesterday", else
+/// "Monday 2 November 2026".
+pub(super) fn day_label(day: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
+    match (today - day).num_days() {
+        ..=0 => "Today".into(),
+        1 => "Yesterday".into(),
+        _ => day.format("%A %-d %B %Y").to_string(),
+    }
 }
 
 /// "250" or "62.5" kHz.

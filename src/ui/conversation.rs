@@ -11,7 +11,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 use ratatui::Frame;
 
-use super::format::{ascii_safe, edit_line, hhmm};
+use super::format::{ascii_safe, day_label, edit_line, local};
 use super::{faint, panel, strong, text, Theme, CYAN};
 use crate::app::{App, Delivery};
 use crate::history::Msg;
@@ -33,7 +33,8 @@ fn sender_color(name: &str) -> Color {
 /// message I sent went: one tick when sent, two when received or repeated (with the count),
 /// as in MeshVox. A bar in the left margin marks my messages.
 pub(super) fn thread_line<'a>(app: &App, msg: &'a Msg, me: &str, theme: Theme) -> [Line<'a>; 2] {
-    let time = hhmm(msg.ts);
+    // The day is in the header above: the time of day only.
+    let time = local(msg.ts).map_or(String::new(), |t| t.format("%H:%M").to_string());
     let from = if msg.outgoing { me } else { &msg.from };
     let from = ascii_safe(from, app.ascii);
     let body = ascii_safe(&msg.text, app.ascii).into_owned();
@@ -88,6 +89,23 @@ pub(super) fn thread_line<'a>(app: &App, msg: &'a Msg, me: &str, theme: Theme) -
     [head, line]
 }
 
+/// "──── Today ────" across the thread, above the first message of a day.
+fn day_line(label: String, width: u16, ascii: bool, theme: Theme) -> Line<'static> {
+    let label = match theme {
+        Theme::Normal => format!(" {label} "),
+        Theme::Hacker => format!(" [{}] ", label.to_uppercase()),
+    };
+    // The label is ASCII: its length is its width. Cut to the width, so it takes one row.
+    let label: String = label.chars().take(usize::from(width)).collect();
+    let side = usize::from(width).saturating_sub(label.len());
+    let dash = if ascii { "-" } else { "\u{2500}" };
+    Line::from(vec![
+        Span::styled(dash.repeat(side / 2), faint(theme)),
+        Span::styled(label, strong(theme)),
+        Span::styled(dash.repeat(side - side / 2), faint(theme)),
+    ])
+}
+
 /// The open conversation (anchored at its latest message) and the input line.
 pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme: Theme) {
     let label = if app.chat == app.public_conv() && theme == Theme::Hacker {
@@ -116,7 +134,17 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
     // The thread rows each of my messages takes once wrapped, to lay a band under them.
     let mut mine = Vec::new();
     let mut rows = 0;
+    let today = chrono::Local::now().date_naive();
+    let mut last_day = None;
     for m in app.thread() {
+        let day = local(m.ts).map(|t| t.date_naive());
+        if day != last_day {
+            if let Some(day) = day {
+                lines.push(day_line(day_label(day, today), thread_area.width, app.ascii, theme));
+                rows += 1;
+            }
+            last_day = day;
+        }
         let msg = thread_line(app, m, &me, theme);
         let n = Paragraph::new(msg.to_vec()).wrap(wrap).line_count(thread_area.width);
         if m.outgoing {

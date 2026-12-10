@@ -1189,3 +1189,21 @@ fn a_time_from_another_day_shows_its_date() {
     assert_eq!(hhmm(now).len(), 5, "today: HH:MM");
     assert!(hhmm(now - 3 * 86_400).contains('/'), "another day: DD/MM HH:MM");
 }
+
+#[test]
+fn a_header_opens_each_day_of_the_thread() {
+    let today = chrono::NaiveDate::from_ymd_opt(2026, 11, 5).unwrap();
+    assert_eq!(day_label(today, today), "Today");
+    assert_eq!(day_label(today.pred_opt().unwrap(), today), "Yesterday");
+    assert_eq!(day_label(today - chrono::Days::new(3), today), "Monday 2 November 2026");
+
+    let now = chrono::Utc::now().timestamp();
+    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None });
+    let mut app = App::new("x", vec![at(now - 86_400, "hier"), at(now - 86_400 + 1, "encore"), at(now, "maintenant")]);
+    app.chat = "public".into();
+    let s = normal(&app);
+    let row = |what: &str| s.lines().position(|l| l.contains(what)).unwrap_or_else(|| panic!("{what}: {s}"));
+    assert!(row(" Yesterday ") < row("> hier") && row("> encore") < row(" Today ") && row(" Today ") < row("> maintenant"), "{s}");
+    assert_eq!(s.matches(" Yesterday ").count(), 1, "{s}");
+    assert!(screen(&app).contains(" [TODAY] "));
+}
