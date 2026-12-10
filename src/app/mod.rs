@@ -319,10 +319,10 @@ impl App {
         let meshtastic = self.firmware == Firmware::Meshtastic;
         // Last message of each conversation; a map, not a scan per row: the history grows for
         // months.
-        let mut last: HashMap<&str, &Msg> = HashMap::new();
-        for m in &self.msgs {
+        let mut last: HashMap<&str, (usize, &Msg)> = HashMap::new();
+        for (i, m) in self.msgs.iter().enumerate() {
             if is_meshtastic(&m.conv) == meshtastic {
-                last.insert(&m.conv, m);
+                last.insert(&m.conv, (i, m));
             }
         }
         let public = self.public_conv();
@@ -334,15 +334,16 @@ impl App {
                 convs.push(conv);
             }
         }
-        // The key breaks ties: HashMap order changes at each call, so equal stamps would swap
-        // rows at each redraw.
-        convs.sort_by_key(|c| (std::cmp::Reverse(last.get(c).map_or(i64::MAX, |m| m.ts)), *c));
+        // Latest arrival first, not latest stamp: a sender whose clock is late must not sink a
+        // conversation that just got a message. A conversation without one stays on top; the
+        // key breaks ties between those, as HashMap order changes at each call.
+        convs.sort_by_key(|c| (std::cmp::Reverse(last.get(c).map_or(usize::MAX, |&(i, _)| i)), *c));
         std::iter::once(public)
             .chain(convs)
             .map(|conv| Row {
                 conv: conv.into(),
                 label: self.conv_label(conv),
-                detail: last.get(conv).map_or_else(String::new, |m| {
+                detail: last.get(conv).map_or_else(String::new, |&(_, m)| {
                     let from = if m.outgoing { "me" } else { &m.from };
                     format!("{from}: {}", m.text)
                 }),

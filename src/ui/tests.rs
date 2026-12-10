@@ -1207,3 +1207,14 @@ fn a_header_opens_each_day_of_the_thread() {
     assert_eq!(s.matches(" Yesterday ").count(), 1, "{s}");
     assert!(screen(&app).contains(" [TODAY] "));
 }
+
+#[test]
+fn a_late_stamped_message_does_not_bring_back_an_earlier_day() {
+    let now = chrono::Utc::now().timestamp();
+    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None });
+    let mut app = App::new("x", vec![at(now - 60, "first"), at(now - 86_400, "late"), at(now, "last")]);
+    app.chat = "public".into();
+    let s = normal(&app);
+    assert_eq!(s.matches(" Today ").count(), 1, "{s}");
+    assert!(!s.contains(" Yesterday "), "{s}");
+}

@@ -30,6 +30,10 @@ pub const PING_TIMEOUT: Duration = Duration::from_secs(20);
 pub const MAX_TEXT_BYTES: usize = 120;
 /// Screen rows moved by PageUp / PageDown in the conversation.
 pub const SCROLL_STEP: usize = 5;
+/// A received message keeps its sender's time unless it is further ahead of ours than this,
+/// or older than STAMP_MAX_AGE_SECS: that clock looks wrong.
+pub const STAMP_MAX_AHEAD_SECS: i64 = 300;
+pub const STAMP_MAX_AGE_SECS: i64 = 7 * 86_400;
 
 // ===============================================================
 //  MAP

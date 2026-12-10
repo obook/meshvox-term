@@ -137,8 +137,10 @@ pub(super) fn draw_conversation(frame: &mut Frame, app: &App, area: Rect, theme:
     let today = chrono::Local::now().date_naive();
     let mut last_day = None;
     for m in app.thread() {
+        // Only when the day advances: a sender whose clock is late must not bring back an
+        // earlier day's header in the middle of the thread, which is in arrival order.
         let day = local(m.ts).map(|t| t.date_naive());
-        if day != last_day {
+        if day > last_day {
             if let Some(day) = day {
                 lines.push(day_line(day_label(day, today), thread_area.width, app.ascii, theme));
                 rows += 1;

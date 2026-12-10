@@ -104,8 +104,8 @@ fn a_channel_shows_its_name_from_the_radio() {
     app.apply(FromRadio::Record(incoming("channel:1", "yo")));
     app.apply(FromRadio::Record(incoming("channel:2", "yo")));
     app.apply(FromRadio::Channels(HashMap::from([("channel:1".into(), "#bordeaux".into())])));
-    // Equal stamps: the key orders the rows; channel 2 has no name yet.
-    assert_eq!(chat_labels(&app), ["# Public", "# bordeaux", "channel:2"]);
+    // The latest arrival first; channel 2 has no name yet.
+    assert_eq!(chat_labels(&app), ["# Public", "channel:2", "# bordeaux"]);
 }
 
 #[test]
@@ -1455,4 +1455,14 @@ fn a_direct_message_dates_its_sender() {
     // A contacts refresh brings the radio's older date: the message's stays.
     app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Chat, None)]));
     assert_eq!(i64::from(app.nodes[0].heard), ts);
+}
+
+#[test]
+fn a_late_stamped_message_still_puts_its_chat_on_top() {
+    let now = chrono::Utc::now().timestamp();
+    let at = |ts, conv: &str| Record::Msg(Msg { ts, conv: conv.into(), from: "x".into(), text: "t".into(), outgoing: false, ack: None });
+    // Bob's clock is a day late: his message arrives last but is stamped first.
+    let app = App::new("x", vec![at(now - 60, ALICE), at(now - 86_400, "b0b0b0b0b0b0")]);
+    let rows: Vec<String> = app.chats().into_iter().map(|r| r.conv).collect();
+    assert_eq!(rows[1..3], ["b0b0b0b0b0b0".to_string(), ALICE.to_string()]);
 }

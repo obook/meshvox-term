@@ -27,6 +27,7 @@ impl App {
                     self.me = None;
                     self.channels.clear();
                     self.pings.clear();
+                    self.seen.clear();
                     self.chat = self.public_conv().into();
                     keep = String::new();
                 }
@@ -54,6 +55,8 @@ impl App {
                 let at = u32::try_from(chrono::Utc::now().timestamp()).unwrap_or(0);
                 for hash in hashes {
                     // Dated only when the hash names a single repeater or room, as in MeshVox.
+                    // Limit: only saved contacts count; with 1-byte hashes an unsaved relay can
+                    // date a saved one with the same first byte.
                     let mut relays = self.nodes.iter_mut().filter(|n| {
                         matches!(n.kind, NodeKind::Repeater | NodeKind::Room) && n.key.starts_with(&hash)
                     });

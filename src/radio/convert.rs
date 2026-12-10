@@ -246,13 +246,15 @@ impl From<&Contact> for Node {
     }
 }
 
-/// When a message was sent: the time stamped in it, unless that clock looks wrong (ahead of
-/// ours by more than 5 minutes, or a week old), then ours. Messages the radio kept while
-/// unplugged so keep the time they arrived on air, not the time they reach the app.
+/// When a message was sent: the time stamped in it (MeshCore: the sender's clock; Meshtastic:
+/// my radio's, when it heard the packet), unless that clock looks wrong (ahead of ours by more
+/// than 5 minutes, or more than a week old), then ours. Messages the radio kept while unplugged
+/// so keep their send time, not the time they reach the app.
 pub(super) fn sent_at(stamped: u32) -> i64 {
+    use crate::config::{STAMP_MAX_AGE_SECS, STAMP_MAX_AHEAD_SECS};
     let now = chrono::Utc::now().timestamp();
     let stamped = i64::from(stamped);
-    if (now - 7 * 86_400..=now + 300).contains(&stamped) {
+    if (now - STAMP_MAX_AGE_SECS..=now + STAMP_MAX_AHEAD_SECS).contains(&stamped) {
         stamped.min(now)
     } else {
         now
