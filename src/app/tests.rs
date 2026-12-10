@@ -1466,3 +1466,16 @@ fn a_late_stamped_message_still_puts_its_chat_on_top() {
     let rows: Vec<String> = app.chats().into_iter().map(|r| r.conv).collect();
     assert_eq!(rows[1..3], ["b0b0b0b0b0b0".to_string(), ALICE.to_string()]);
 }
+
+#[test]
+fn a_ping_answer_dates_the_node() {
+    let mut app = connected();
+    app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Repeater, None)]));
+    app.apply(FromRadio::Pong { prefix: ALICE.into(), ping: Ping::Failed("timeout".into()) });
+    assert_eq!(app.nodes[0].heard, 0, "no answer proves nothing");
+    let pong = Ping::Pong { rtt_ms: 900, snr: 6.0, battery_mv: 4000, uptime: 60, noise: -110 };
+    app.apply(FromRadio::Pong { prefix: ALICE.into(), ping: pong });
+    assert_ne!(app.nodes[0].heard, 0);
+    app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Repeater, None)]));
+    assert_ne!(app.nodes[0].heard, 0, "kept over a contacts refresh");
+}

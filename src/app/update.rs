@@ -11,7 +11,7 @@ use crate::config::FIT_RADIUS_KM;
 use crate::geo::{distance_km, Pos};
 use crate::history::Record;
 use crate::map::MapView;
-use crate::radio::{FromRadio, Link, NodeKind, Pairing};
+use crate::radio::{FromRadio, Link, NodeKind, Pairing, Ping};
 
 impl App {
     pub fn apply(&mut self, update: FromRadio) {
@@ -57,12 +57,11 @@ impl App {
                     // Dated only when the hash names a single repeater or room, as in MeshVox.
                     // Limit: only saved contacts count; with 1-byte hashes an unsaved relay can
                     // date a saved one with the same first byte.
-                    let mut relays = self.nodes.iter_mut().filter(|n| {
+                    let mut relays = self.nodes.iter().enumerate().filter(|(_, n)| {
                         matches!(n.kind, NodeKind::Repeater | NodeKind::Room) && n.key.starts_with(&hash)
                     });
-                    if let (Some(n), None) = (relays.next(), relays.next()) {
-                        n.heard = n.heard.max(at);
-                        self.seen.insert(n.key.clone(), at);
+                    if let (Some((i, _)), None) = (relays.next(), relays.next()) {
+                        self.heard(i, at);
                     }
                 }
             }
@@ -73,11 +72,8 @@ impl App {
             FromRadio::Record(Record::Repeat { tag }) => *self.repeats.entry(tag).or_default() += 1,
             FromRadio::Record(Record::Msg(msg)) => {
                 // A direct message proves its sender was heard when it sent it, as in MeshVox.
-                let at = u32::try_from(msg.ts).unwrap_or(0);
-                if let Some(n) = self.nodes.iter_mut().find(|n| !msg.outgoing && n.prefix == msg.conv) {
-                    n.heard = n.heard.max(at);
-                    let seen = self.seen.entry(n.key.clone()).or_default();
-                    *seen = (*seen).max(at);
+                if let Some(i) = self.nodes.iter().position(|n| !msg.outgoing && n.prefix == msg.conv) {
+                    self.heard(i, u32::try_from(msg.ts).unwrap_or(0));
                 }
                 let on_screen = self.tab == Tab::Chats && msg.conv == self.chat;
                 if !msg.outgoing && !on_screen {
@@ -96,6 +92,13 @@ impl App {
                 }
             }
             FromRadio::Pong { prefix, ping } => {
+                // An answer proves the node heard me just now, as in MeshVox: the firmware only
+                // dates a contact on an advert or a message.
+                if matches!(ping, Ping::Pong { .. } | Ping::Trace { .. }) {
+                    if let Some(i) = self.nodes.iter().position(|n| n.prefix == prefix) {
+                        self.heard(i, u32::try_from(chrono::Utc::now().timestamp()).unwrap_or(0));
+                    }
+                }
                 self.pings.insert(prefix, ping);
             }
             FromRadio::Pairing(Pairing::Failed(error)) => {
@@ -183,5 +186,14 @@ impl App {
                 self.view = view;
             }
         }
+    }
+
+    /// The app heard node `i` at `at`: its date only moves forward, and a contacts refresh,
+    /// which brings the radio's older date back, keeps it (see `seen`).
+    fn heard(&mut self, i: usize, at: u32) {
+        let n = &mut self.nodes[i];
+        n.heard = n.heard.max(at);
+        let seen = self.seen.entry(n.key.clone()).or_default();
+        *seen = (*seen).max(at);
     }
 }
