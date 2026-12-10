@@ -1441,3 +1441,18 @@ fn a_flooded_packet_dates_the_single_relay_its_path_names() {
     app.apply(FromRadio::Nodes(vec![relay("ab11", NodeKind::Repeater)]));
     assert_ne!(app.nodes[0].heard, 0);
 }
+
+#[test]
+fn a_direct_message_dates_its_sender() {
+    let mut app = connected();
+    app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Chat, None)]));
+    let ts = chrono::Utc::now().timestamp() - 60;
+    let from_alice = |outgoing| Record::Msg(Msg { ts, conv: ALICE.into(), from: "Alice".into(), text: "hi".into(), outgoing, ack: None });
+    app.apply(FromRadio::Record(from_alice(true)));
+    assert_eq!(app.nodes[0].heard, 0, "a message I sent proves nothing");
+    app.apply(FromRadio::Record(from_alice(false)));
+    assert_eq!(i64::from(app.nodes[0].heard), ts);
+    // A contacts refresh brings the radio's older date: the message's stays.
+    app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Chat, None)]));
+    assert_eq!(i64::from(app.nodes[0].heard), ts);
+}

@@ -110,9 +110,10 @@ pub struct App {
     pub repeats: HashMap<String, u32>,
     /// Last ping of each node, by prefix.
     pub pings: HashMap<String, Ping>,
-    /// When a packet my radio heard last came through each repeater or room this session, by
-    /// key. A contacts refresh brings the radio's older date back: this one wins.
-    pub relayed: HashMap<String, u32>,
+    /// When the app last heard each node this session, by key: a repeater or room a flood
+    /// packet came through, a person who sent me a direct message. A contacts refresh brings
+    /// the radio's older date back: this one wins.
+    pub seen: HashMap<String, u32>,
     /// The last advert my radio took this session: to the whole network or not, and when.
     pub advert: Option<(bool, i64)>,
     /// The radar sweep turns on the Hacker map (key s).
@@ -203,7 +204,7 @@ impl App {
             acked: HashSet::new(),
             repeats: HashMap::new(),
             pings: HashMap::new(),
-            relayed: HashMap::new(),
+            seen: HashMap::new(),
             advert: None,
             sweep: false,
             pairing: None,

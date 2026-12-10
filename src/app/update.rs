@@ -44,7 +44,7 @@ impl App {
             FromRadio::Nodes(mut nodes) => {
                 self.names.extend(nodes.iter().map(|n| (n.prefix.clone(), n.name.clone())));
                 for n in &mut nodes {
-                    if let Some(&at) = self.relayed.get(&n.key) {
+                    if let Some(&at) = self.seen.get(&n.key) {
                         n.heard = n.heard.max(at);
                     }
                 }
@@ -59,7 +59,7 @@ impl App {
                     });
                     if let (Some(n), None) = (relays.next(), relays.next()) {
                         n.heard = n.heard.max(at);
-                        self.relayed.insert(n.key.clone(), at);
+                        self.seen.insert(n.key.clone(), at);
                     }
                 }
             }
@@ -69,6 +69,13 @@ impl App {
             }
             FromRadio::Record(Record::Repeat { tag }) => *self.repeats.entry(tag).or_default() += 1,
             FromRadio::Record(Record::Msg(msg)) => {
+                // A direct message proves its sender was heard when it sent it, as in MeshVox.
+                let at = u32::try_from(msg.ts).unwrap_or(0);
+                if let Some(n) = self.nodes.iter_mut().find(|n| !msg.outgoing && n.prefix == msg.conv) {
+                    n.heard = n.heard.max(at);
+                    let seen = self.seen.entry(n.key.clone()).or_default();
+                    *seen = (*seen).max(at);
+                }
                 let on_screen = self.tab == Tab::Chats && msg.conv == self.chat;
                 if !msg.outgoing && !on_screen {
                     *self.unread.entry(msg.conv.clone()).or_default() += 1;
