@@ -502,3 +502,21 @@ fn the_gps_switch_variable_says_on_or_off() {
     assert_eq!(gps_switch_from_vars(&vars(&[("gps_switch", "1")])), Some(true));
     assert_eq!(gps_switch_from_vars(&vars(&[("gps", "1")])), None, "no switch reported");
 }
+
+#[test]
+fn a_flood_packet_names_the_relays_it_came_through() {
+    use meshcore_rs::events::MeshPacketHeader;
+    use meshcore_rs::{PayloadType, RouteType};
+    let header = |route_type, path_hash_size| MeshPacketHeader {
+        route_type,
+        payload_type: PayloadType::GroupText,
+        payload_version: 0,
+        transport_code: None,
+        path_len: 2,
+        path_hash_size,
+        path: vec![0xab, 0xcd, 0x01, 0x02],
+    };
+    assert_eq!(relay_hashes(&header(RouteType::Flood, 1)), ["ab", "cd", "01", "02"]);
+    assert_eq!(relay_hashes(&header(RouteType::TransportFlood, 2)), ["abcd", "0102"]);
+    assert!(relay_hashes(&header(RouteType::Direct, 1)).is_empty(), "the route ahead");
+}

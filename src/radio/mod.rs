@@ -108,6 +108,8 @@ pub enum FromRadio {
         prefix: String,
         ping: Ping,
     },
+    /// My radio just heard a packet flooded through these relays (hashes of their keys, hex).
+    Relayed(Vec<String>),
     /// The radio took the advert, or did not (`error`).
     Advert {
         flood: bool,

@@ -259,6 +259,16 @@ pub(super) fn sent_at(stamped: u32) -> i64 {
     }
 }
 
+/// The relays a flood packet came through, in hex. Empty for a direct packet: its path is
+/// the route still ahead, not the relays it went through.
+pub fn relay_hashes(header: &meshcore_rs::events::MeshPacketHeader) -> Vec<String> {
+    use meshcore_rs::RouteType;
+    if !matches!(header.route_type, RouteType::Flood | RouteType::TransportFlood) {
+        return vec![];
+    }
+    header.path.chunks(usize::from(header.path_hash_size.max(1))).map(hex_encode).collect()
+}
+
 /// Channel text arrives as "<sender>: <text>". Channel 0 is the public one.
 /// The key of a channel message I sent, to count its repeats: its channel and the timestamp
 /// the radio put in it.

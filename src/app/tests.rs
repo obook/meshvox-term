@@ -1422,3 +1422,22 @@ fn key_r_is_refused_where_no_region_applies() {
     assert_eq!(app.notice.as_deref(), Some("Regions are MeshCore only"));
     assert!(app.region_edit.is_none());
 }
+
+#[test]
+fn a_flooded_packet_dates_the_single_relay_its_path_names() {
+    let mut app = connected();
+    let relay = |prefix: &str, kind| Node { key: format!("{prefix}00"), ..node(prefix, prefix, kind, None) };
+    app.apply(FromRadio::Nodes(vec![
+        relay("ab11", NodeKind::Repeater),
+        relay("cd11", NodeKind::Repeater),
+        relay("cd22", NodeKind::Room),
+        relay("ef11", NodeKind::Chat),
+    ]));
+    app.apply(FromRadio::Relayed(vec!["ab".into(), "cd".into(), "ef".into()]));
+    let heard = |app: &App| app.nodes.iter().map(|n| n.heard != 0).collect::<Vec<_>>();
+    // "cd" names two relays, and a person never relays.
+    assert_eq!(heard(&app), [true, false, false, false]);
+    // A contacts refresh brings the radio's older date: the relayed one stays.
+    app.apply(FromRadio::Nodes(vec![relay("ab11", NodeKind::Repeater)]));
+    assert_ne!(app.nodes[0].heard, 0);
+}

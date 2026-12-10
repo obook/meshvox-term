@@ -18,7 +18,7 @@ use meshcore_rs::MeshCore;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert::{
-    change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
+    change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, relay_hashes, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
     flood_scope_frame, hashtag_key, my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
 };
 use super::link::now;
@@ -89,6 +89,10 @@ pub(super) async fn session(
                     }
                     EventType::LogData => {
                         if let EventPayload::LogData(log) = &event.payload {
+                            let relays = log.header.as_ref().map(relay_hashes).unwrap_or_default();
+                            if !relays.is_empty() {
+                                let _ = tx.send(FromRadio::Relayed(relays));
+                            }
                             heard(log, &secrets, &ours, history, tx)?;
                         }
                     }

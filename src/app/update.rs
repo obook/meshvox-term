@@ -11,7 +11,7 @@ use crate::config::FIT_RADIUS_KM;
 use crate::geo::{distance_km, Pos};
 use crate::history::Record;
 use crate::map::MapView;
-use crate::radio::{FromRadio, Link, Pairing};
+use crate::radio::{FromRadio, Link, NodeKind, Pairing};
 
 impl App {
     pub fn apply(&mut self, update: FromRadio) {
@@ -41,9 +41,27 @@ impl App {
             FromRadio::MyRadio(me) => self.me = Some(me),
             FromRadio::SelfPos(pos) => self.self_pos = pos,
             FromRadio::Battery(b) => self.battery = Some(b),
-            FromRadio::Nodes(nodes) => {
+            FromRadio::Nodes(mut nodes) => {
                 self.names.extend(nodes.iter().map(|n| (n.prefix.clone(), n.name.clone())));
+                for n in &mut nodes {
+                    if let Some(&at) = self.relayed.get(&n.key) {
+                        n.heard = n.heard.max(at);
+                    }
+                }
                 self.nodes = nodes;
+            }
+            FromRadio::Relayed(hashes) => {
+                let at = u32::try_from(chrono::Utc::now().timestamp()).unwrap_or(0);
+                for hash in hashes {
+                    // Dated only when the hash names a single repeater or room, as in MeshVox.
+                    let mut relays = self.nodes.iter_mut().filter(|n| {
+                        matches!(n.kind, NodeKind::Repeater | NodeKind::Room) && n.key.starts_with(&hash)
+                    });
+                    if let (Some(n), None) = (relays.next(), relays.next()) {
+                        n.heard = n.heard.max(at);
+                        self.relayed.insert(n.key.clone(), at);
+                    }
+                }
             }
             FromRadio::Channels(names) => self.channels = names,
             FromRadio::Record(Record::Ack { tag }) => {
