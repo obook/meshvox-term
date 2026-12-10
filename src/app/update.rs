@@ -6,12 +6,12 @@
 //! Date: October 2026
 //! Licence: GPL-3.0
 
-use super::{App, Tab};
+use super::{App, Tab, MY_RADIO};
 use crate::config::FIT_RADIUS_KM;
 use crate::geo::{distance_km, Pos};
 use crate::history::Record;
 use crate::map::MapView;
-use crate::radio::{FromRadio, Link, NodeKind, Pairing, Ping};
+use crate::radio::{ContactEdit, FromRadio, Link, NodeKind, Pairing, Ping, Report};
 
 impl App {
     pub fn apply(&mut self, update: FromRadio) {
@@ -28,6 +28,7 @@ impl App {
                     self.me = None;
                     self.channels.clear();
                     self.pings.clear();
+                    self.reports.clear();
                     self.seen.clear();
                     self.rewritten.clear();
                     self.chat = self.public_conv().into();
@@ -126,6 +127,19 @@ impl App {
                 }
                 self.pings.insert(prefix, ping);
             }
+            FromRadio::Report { prefix, title, report } => {
+                self.reports.insert(prefix, (title, report));
+            }
+            FromRadio::Nearby(report) => {
+                self.reports.insert(MY_RADIO.into(), ("NEARBY", report));
+            }
+            FromRadio::Edited { prefix, edit: ContactEdit::Share } => {
+                let at = chrono::Local::now().format("%H:%M").to_string();
+                let lines = vec![("SENT".to_string(), format!("TO NEIGHBOURS {at}"))];
+                self.reports.insert(prefix, ("SHARE", Report::Lines(lines)));
+            }
+            // The contact list that follows shows the change.
+            FromRadio::Edited { .. } => {}
             FromRadio::Pairing(Pairing::Failed(error)) => {
                 self.pairing = None;
                 self.notice = Some(format!("Pairing failed: {error}"));

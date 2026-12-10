@@ -145,12 +145,20 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("r", "region", "SCOPE"),
             ("d", "delete", "PURGE"),
         ],
+        (Tab::Contacts, _) if app.remove.is_some() => {
+            vec![("y", "remove", "CONFIRM"), ("other key", "keep", "ABORT")]
+        }
         (Tab::Contacts, _) => vec![
             (arrows, "move", "SELECT"),
             (sideways, "filter", "FILTER"),
             ("Enter", "write", "COMPOSE"),
             ("p", "ping", "PING"),
+            ("i", "info", "INFO"),
+            ("t", "trace", "TRACE"),
             ("f", "favorite", "FAV"),
+            ("c", "reset route", "REROUTE"),
+            ("s", "share", "SHARE"),
+            ("x", "remove", "DELETE"),
             ("r", "refresh", "REFRESH"),
         ],
         (Tab::Map, _) => vec![
@@ -158,6 +166,8 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("+/-", "zoom", "ZOOM"),
             ("[ ]", "node", "NODE"),
             ("p", "ping", "PING"),
+            ("i", "info", "INFO"),
+            ("t", "trace", "TRACE"),
             ("f", "favorite", "FAV"),
             ("r", "refresh", "REFRESH"),
             ("s", "", "SWEEP"), // Hacker look only
@@ -177,12 +187,14 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             (":", "commands", "CONSOLE"),
             ("a", "advert to neighbours", "ADVERT ZERO-HOP"),
             ("f", "advert to all", "ADVERT FLOOD"),
+            ("d", "discover", "DISCOVER"),
             ("p", "pair", "PAIR"),
             ("r", "reboot", "REBOOT"),
         ],
         (Tab::Device, _) => vec![(":", "commands", "CONSOLE"), ("p", "pair", "PAIR")],
     };
-    let panel_open = app.new_channel.is_some() || app.delete.is_some() || app.region_edit.is_some();
+    let panel_open =
+        app.new_channel.is_some() || app.delete.is_some() || app.region_edit.is_some() || app.remove.is_some();
     if !app.typing && !app.console && !panel_open && !matches!(app.pairing, Some(Pairing::Pin(_))) {
         keys.extend([("1-4", "tabs", "TABS"), ("q", "quit", "EXIT")]);
     }

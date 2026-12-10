@@ -560,3 +560,89 @@ fn stats_frames_give_the_counters() {
     assert_eq!((s.noise, s.rssi, s.snr, s.tx_air, s.rx_air, s.recv, s.sent), (-112, -95, 5.25, 12, 3600, 1000, 40));
     assert_eq!(stats(&radio[..5], &packets), None, "a short frame");
 }
+
+mod query {
+    use super::super::query::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn the_way_back_reverses_the_route_hop_by_hop() {
+        assert_eq!(reply_path(-1, &[]), None, "no route");
+        assert_eq!(reply_path(0, &[]), Some(vec![0]), "a neighbour");
+        assert_eq!(reply_path(2, &[0xaa, 0xbb]), Some(vec![2, 0xbb, 0xaa]));
+        // Two 2-byte hops: 0x40 | 2.
+        assert_eq!(reply_path(0x42, &[1, 2, 3, 4]), Some(vec![0x42, 3, 4, 1, 2]));
+    }
+
+    #[test]
+    fn anonymous_answers_give_owner_clock_and_regions() {
+        let mut owner = 1_000_010u32.to_le_bytes().to_vec();
+        owner.extend(b"BASTIDE\nbbok 06 00 00 00 00");
+        assert_eq!(
+            anon_lines(2, &owner, 1_000_000),
+            [("OWNER".into(), "bbok 06 00 00 00 00".into()), ("CLOCK".into(), "+10 S".into())]
+        );
+        let mut regions = 0u32.to_le_bytes().to_vec();
+        regions.extend(b"*,fr-33,");
+        assert_eq!(anon_lines(1, &regions, 0), [("REGIONS".into(), "*, fr-33".into())]);
+    }
+
+    #[test]
+    fn lpp_readings_become_lines() {
+        // Voltage 4.12 V on channel 1, temperature -3.5 C, then an unknown type that ends it.
+        let data = [1, 116, 0x01, 0x9C, 1, 103, 0xFF, 0xDD, 1, 250, 0];
+        assert_eq!(lpp(&data), [("VOLT".into(), "4.12 V".into()), ("TEMP".into(), "-3.5 C".into())]);
+    }
+
+    #[test]
+    fn neighbours_are_named_from_my_contacts() {
+        let mut data = vec![];
+        data.extend(5u16.to_le_bytes());
+        data.extend(1u16.to_le_bytes());
+        data.extend([0xa4, 0xcb, 0x8f, 0xcb, 0xd9, 0x41]);
+        data.extend(300i32.to_le_bytes());
+        data.push(22);
+        let names = HashMap::from([("a4cb8fcbd941".to_string(), "M11".to_string())]);
+        assert_eq!(
+            neighbour_lines(&data, &names),
+            [("NEIGHB".into(), "5 HEARD".into()), (String::new(), "M11  5.5 dB  5 MIN".into())]
+        );
+    }
+
+    #[test]
+    fn a_trace_goes_out_through_the_repeater_and_back() {
+        let key = [0xcf, 0xff, 0x1d];
+        let frame = trace_frame(7, &key, 2, &[0xaa, 0xbb]).unwrap();
+        assert_eq!(frame, [36, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0xaa, 0xbb, 0xcf, 0xbb, 0xaa]);
+        assert!(trace_frame(7, &key, -1, &[]).is_err(), "no route");
+        assert!(trace_frame(7, &key, 0x81u8 as i8, &[1, 2, 3]).is_err(), "3-byte hashes");
+        // The answer: 3 one-byte hashes, their SNR, then mine.
+        let mut answer = vec![0x89, 0, 3, 0];
+        answer.extend(7u32.to_le_bytes());
+        answer.extend(0u32.to_le_bytes());
+        answer.extend([0xaa, 0xcf, 0xaa, 20, 8, 12, 16]);
+        assert_eq!(
+            trace_answer(&answer, 7).unwrap(),
+            [
+                ("HOP 1".into(), "aa  5.0 dB".into()),
+                ("HOP 2".into(), "cf  2.0 dB".into()),
+                ("HOP 3".into(), "aa  3.0 dB".into()),
+                ("BACK".into(), "4.0 dB".into()),
+            ]
+        );
+        assert_eq!(trace_answer(&answer, 8), None, "another trace");
+    }
+
+    #[test]
+    fn a_discovery_answer_names_the_node() {
+        let mut frame = vec![0x8E, 24, 0xA0, 0, 0x92, 0xF8];
+        frame.extend(9u32.to_le_bytes());
+        frame.extend([0xcf, 0xff, 0x1d, 0x2a, 0xbf, 0x16, 0, 0]);
+        let found = discover_answer(&frame, 9).unwrap();
+        assert_eq!((found.prefix.as_str(), found.kind, found.snr, found.snr_in), ("cfff1d2abf16", 2, 6.0, -2.0));
+        assert_eq!(discover_answer(&frame, 1), None, "another discovery");
+        let names = HashMap::from([("cfff1d2abf16".to_string(), "BASTIDE".to_string())]);
+        assert_eq!(nearby_lines(vec![found], &names), [("RPT".into(), "BASTIDE  6.0/-2.0 dB".into())]);
+        assert_eq!(nearby_lines(vec![], &names), [("NEARBY".into(), "NO ANSWER".into())]);
+    }
+}

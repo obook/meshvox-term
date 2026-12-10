@@ -48,15 +48,20 @@ one step at a time.
 - [x] Contacts: a wider list, and a satellite before the nodes that gave
   their position
 - [x] Contacts: set or clear a favorite with `f` (MeshCore)
-- [ ] Contacts: sorting; add, remove, share, reset path, set a route by
-  hand, export and import as `meshcore://` links
+- [x] Contacts: remove (`x`, then `y`), share with the neighbours (`s`),
+  reset the route (`c`)
+- [ ] Contacts: sorting; add, set a route by hand, export and import as
+  `meshcore://` links
 - [ ] Contacts: nodes heard in an advert but not added, listed apart and
   added with one key; auto-add settings (all, by type, by hop count,
   overwrite the oldest non-favorite when the list is full)
-- [ ] Path tools: trace path out and back with the SNR of each hop, path
-  discovery
-- [ ] Repeater: guest and admin login, status, telemetry, remote console,
-  neighbor list, owner info
+- [x] Path tools: trace path out and back with the SNR of each hop (`t`),
+  path discovery (`p` on a person)
+- [x] Repeater: guest login, status, telemetry, neighbor list, owner info,
+  regions and clock (`i`)
+- [ ] Repeater: admin login, access list, remote console
+- [x] Device: repeaters and sensors in range (`d`), radio counters on the
+  card
 - [ ] Device: name, position, TX power, GPS, region, radio settings,
   advert, with confirmation
 - [ ] Export and import of the configuration (MeshVox JSON file)
@@ -70,6 +75,8 @@ one step at a time.
 - [ ] Channel region: a message sent in `fr-33` reaches a repeater of
   that region
 - [ ] Battery percentage compared with the Android app
+- [ ] `i`, `t`, `d`, `c`, `s` and `x` on a repeater and on the M11; the
+  counters on the M1 card
 
 ## Meshtastic support
 

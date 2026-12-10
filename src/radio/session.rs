@@ -24,8 +24,9 @@ use super::convert::{
 };
 use super::link::now;
 use super::ping::ping;
+use super::query;
 use super::{
-    Battery, Change, Firmware, FromRadio, HistoryWriteFailed, Link, MyRadio, Node, PairAsked,
+    Battery, Change, ContactEdit, Firmware, FromRadio, HistoryWriteFailed, Link, MyRadio, Node, PairAsked,
     ToRadio,
 };
 use crate::config::{CHECK_EVERY, CONTACTS_TIMEOUT};
@@ -108,9 +109,38 @@ pub(super) async fn session(
                 if cmd == ToRadio::Pair {
                     return Err(PairAsked.into());
                 }
-                if let ToRadio::Ping { key, prefix, companion } = &cmd {
-                    ping(radio, key, prefix, *companion, tx);
-                    continue;
+                // Answers that take seconds come back from tasks of their own.
+                match &cmd {
+                    ToRadio::Ping { key, prefix, companion } => {
+                        ping(radio, key, prefix, *companion, tx);
+                        continue;
+                    }
+                    ToRadio::Info(node) => {
+                        query::info(radio, node, names.clone(), tx);
+                        continue;
+                    }
+                    ToRadio::Trace(node) => {
+                        query::trace(radio, node, tx);
+                        continue;
+                    }
+                    ToRadio::Discover => {
+                        query::discover(radio, names.clone(), tx);
+                        continue;
+                    }
+                    ToRadio::EditContact(node, edit) => {
+                        match edit_contact(radio, &node.key, *edit).await {
+                            // The list follows: a removed contact goes, a reset route shows FLOOD.
+                            Ok(()) => {
+                                names = contacts(radio, tx).await?;
+                                let _ = tx.send(FromRadio::Edited { prefix: node.prefix.clone(), edit: *edit });
+                            }
+                            Err(e) => {
+                                let _ = tx.send(cmd.failed(format!("{e:#}")));
+                            }
+                        }
+                        continue;
+                    }
+                    _ => {}
                 }
                 if cmd == ToRadio::Refresh {
                     // Here, not in send(): the names of the senders follow the new list.
@@ -303,6 +333,26 @@ pub(super) async fn battery(radio: &MeshCore, tx: &Sender<FromRadio>) -> anyhow:
         used_kb: info.used_kb,
         total_kb: info.total_kb,
     }));
+    Ok(())
+}
+
+/// Firmware CMD_RESET_PATH, CMD_REMOVE_CONTACT and CMD_SHARE_CONTACT, each followed by the
+/// contact's 32-byte key and answered OK or an error.
+async fn edit_contact(radio: &MeshCore, key: &str, edit: ContactEdit) -> anyhow::Result<()> {
+    let code = match edit {
+        ContactEdit::ResetPath => 13,
+        ContactEdit::Remove => 15,
+        ContactEdit::Share => 16,
+    };
+    let mut frame = vec![code];
+    frame.extend(meshcore_rs::parsing::hex_decode(key)?);
+    let reply = radio
+        .commands()
+        .lock()
+        .await
+        .send_multi(&frame, &[EventType::Ok, EventType::Error], meshcore_rs::commands::DEFAULT_TIMEOUT)
+        .await?;
+    anyhow::ensure!(reply.event_type == EventType::Ok, "the radio refused it");
     Ok(())
 }
 
@@ -549,6 +599,10 @@ pub(super) async fn send(
         // while pairing.
         // AddChannel and Delete: edit_chats().
         ToRadio::Ping { .. }
+        | ToRadio::Info(_)
+        | ToRadio::Trace(_)
+        | ToRadio::Discover
+        | ToRadio::EditContact(..)
         | ToRadio::Refresh
         | ToRadio::Favorite { .. }
         | ToRadio::Pair

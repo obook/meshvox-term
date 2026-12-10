@@ -436,6 +436,9 @@ impl Live {
             ToRadio::MapUpload => anyhow::bail!("map.meshcore.io is MeshCore only"),
             ToRadio::AddChannel(_) => anyhow::bail!("channels are MeshCore only"),
             ToRadio::Favorite { .. } => anyhow::bail!("favorites are set on MeshCore only"),
+            ToRadio::Info(_) | ToRadio::Trace(_) | ToRadio::Discover | ToRadio::EditContact(..) => {
+                anyhow::bail!("MeshCore only")
+            }
             // The radio's channels stay: only the history forgets.
             ToRadio::Delete(conv) => {
                 crate::history::forget(history, conv)?;

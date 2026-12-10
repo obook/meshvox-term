@@ -8,10 +8,10 @@
 
 use ratatui::text::{Line, Span};
 
-use super::card::field;
+use super::card::{field, report_lines};
 use super::format::{ascii_safe, coord, edit_line, hhmm, khz, uptime, LOW_BATTERY};
 use super::{alert, faint, strong, text, Theme};
-use crate::app::App;
+use crate::app::{App, MY_RADIO};
 use crate::radio::{Firmware, Link, MyRadio, Pairing};
 
 /// What my radio says about itself, its battery and the link.
@@ -142,6 +142,9 @@ pub(super) fn radio_lines<'a>(app: &App, radio: &MyRadio, theme: Theme) -> Vec<L
         ),
         _ => field(theme, "LINK", "DOWN".into(), alert(theme)),
     });
+    if let Some((title, report)) = app.reports.get(MY_RADIO) {
+        lines.extend(report_lines(title, report, app.ascii, theme));
+    }
     lines
 }
 

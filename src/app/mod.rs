@@ -23,7 +23,7 @@ use crate::geo::{distance_km, format_distance, Pos};
 use crate::history::{is_meshtastic, Msg, Record, MT_PUBLIC, PUBLIC};
 use crate::map::MapView;
 pub use crate::radio::Ping;
-use crate::radio::{Battery, Firmware, Link, MyRadio, Node, NodeKind, Pairing, Stats};
+use crate::radio::{Battery, Firmware, Link, MyRadio, Node, NodeKind, Pairing, Report, Stats};
 
 /// How far a message I sent went, as MeshVox shows it with ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -112,6 +112,9 @@ pub struct App {
     pub repeats: HashMap<String, u32>,
     /// Last ping of each node, by prefix.
     pub pings: HashMap<String, Ping>,
+    /// The last answer each node gave to key i (INFO), t (TRACE) or s (SHARE), by prefix;
+    /// the discovery (key d, Device tab) under MY_RADIO.
+    pub reports: HashMap<String, (&'static str, Report)>,
     /// When the app last heard each node this session, by key: a repeater or room a flood
     /// packet came through, a person who sent me a direct message or acknowledged mine, a node
     /// that answered a ping. A contacts refresh brings
@@ -157,6 +160,8 @@ pub struct App {
     pub new_channel: Option<String>,
     /// The conversation to delete once the user says yes (key d in the Chats tab).
     pub delete: Option<String>,
+    /// The contact to remove from the radio once the user says yes (key x in the Contacts tab).
+    pub remove: Option<Node>,
     /// The region typed for the open channel (key r in the Chats tab); None when not editing.
     pub region_edit: Option<String>,
     /// Conversation rows hidden below the view; 0 shows the latest messages.
@@ -211,6 +216,7 @@ impl App {
             acked: HashSet::new(),
             repeats: HashMap::new(),
             pings: HashMap::new(),
+            reports: HashMap::new(),
             seen: HashMap::new(),
             rewritten: HashMap::new(),
             advert: None,
@@ -233,6 +239,7 @@ impl App {
             input_at: 0,
             new_channel: None,
             delete: None,
+            remove: None,
             region_edit: None,
             scroll: 0,
             view: MapView::default(),

@@ -51,21 +51,7 @@ async fn login_then_status(
     dispatcher: Arc<EventDispatcher>,
     key: String,
 ) -> anyhow::Result<Ping> {
-    let sent = commands
-        .lock()
-        .await
-        .send_login(Destination::Hex(key.clone()), "")
-        .await?;
-    let wait = answer_within(sent.suggested_timeout);
-    let no_filter = HashMap::new;
-    let success = dispatcher.wait_for_event(Some(EventType::LoginSuccess), no_filter(), wait);
-    let failure = dispatcher.wait_for_event(Some(EventType::LoginFailed), no_filter(), wait);
-    // shortcut: login results name no node; fine with one ping at a time.
-    tokio::select! {
-        Some(_) = success => {}
-        Some(_) = failure => anyhow::bail!("login refused"),
-        else => anyhow::bail!("no login answer"),
-    }
+    login(&commands, &dispatcher, &key).await?;
 
     let start = Instant::now();
     let request = Destination::Hex(key);
@@ -90,6 +76,30 @@ async fn login_then_status(
         }),
         _ => anyhow::bail!("no status answer"),
     }
+}
+
+/// Log in to a repeater or room as a guest (empty password).
+pub(super) async fn login(
+    commands: &Mutex<CommandHandler>,
+    dispatcher: &EventDispatcher,
+    key: &str,
+) -> anyhow::Result<()> {
+    let sent = commands
+        .lock()
+        .await
+        .send_login(Destination::Hex(key.to_string()), "")
+        .await?;
+    let wait = answer_within(sent.suggested_timeout);
+    let no_filter = HashMap::new;
+    let success = dispatcher.wait_for_event(Some(EventType::LoginSuccess), no_filter(), wait);
+    let failure = dispatcher.wait_for_event(Some(EventType::LoginFailed), no_filter(), wait);
+    // shortcut: login results name no node; fine with one ping at a time.
+    tokio::select! {
+        Some(_) = success => {}
+        Some(_) = failure => anyhow::bail!("login refused"),
+        else => anyhow::bail!("no login answer"),
+    }
+    Ok(())
 }
 
 /// How long to wait for an answer: the time the radio expects for this route, with the

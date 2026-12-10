@@ -16,7 +16,7 @@ use super::{alert, faint, panel, strong, text, Theme};
 use crate::app::{App, Delivery, Ping, MY_RADIO};
 use crate::geo::{bearing_deg, cardinal, distance_km, format_distance};
 use crate::history::Msg;
-use crate::radio::{Node, NodeKind};
+use crate::radio::{Node, NodeKind, Report};
 
 /// "LABEL  value" row of the node card.
 pub(super) fn field<'a>(theme: Theme, label: &'a str, value: String, style: Style) -> Line<'a> {
@@ -152,6 +152,36 @@ pub(super) fn node_lines<'a>(app: &App, node: &Node, theme: Theme) -> Vec<Line<'
                 lines.push(field(theme, "SNR", format!("{snr:.1} dB"), text(theme)));
             }
             lines.push(Line::styled("[P] PING AGAIN", text(theme)));
+        }
+    }
+    if let Some((title, report)) = app.reports.get(&node.prefix) {
+        lines.extend(report_lines(title, report, app.ascii, theme));
+    }
+    match node.kind {
+        NodeKind::Repeater => lines.push(Line::styled("[I] INFO  [T] TRACE", text(theme))),
+        NodeKind::Room => lines.push(Line::styled("[I] INFO", text(theme))),
+        _ => {}
+    }
+    if app.remove.as_ref().is_some_and(|n| n.prefix == node.prefix) {
+        lines.push(Line::styled("REMOVE FROM THE RADIO?", alert(theme)));
+        lines.push(Line::styled("y: remove - any other key: keep", faint(theme)));
+    }
+    lines
+}
+
+/// "-- TITLE ----", then the answer: a line per reading, the error, or a spinner meanwhile.
+pub(super) fn report_lines<'a>(title: &str, report: &Report, ascii: bool, theme: Theme) -> Vec<Line<'a>> {
+    let mut lines = vec![Line::styled(format!("-- {title} {}", "-".repeat(22 - title.len().min(21))), faint(theme))];
+    match report {
+        Report::Waiting => lines.push(Line::styled(format!("ASKING {}", spinner()), strong(theme))),
+        Report::Failed(reason) => lines.push(Line::styled(reason.to_uppercase(), alert(theme))),
+        Report::Lines(rows) => {
+            for (label, value) in rows {
+                lines.push(Line::from(vec![
+                    Span::styled(format!("{label:<7}"), faint(theme)),
+                    Span::styled(ascii_safe(value, ascii).into_owned(), text(theme)),
+                ]));
+            }
         }
     }
     lines

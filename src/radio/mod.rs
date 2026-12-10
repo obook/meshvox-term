@@ -17,6 +17,7 @@ mod pair;
 #[path = "pair_system.rs"]
 mod pair;
 mod ping;
+mod query;
 mod session;
 mod task;
 #[cfg(test)]
@@ -125,6 +126,19 @@ pub enum FromRadio {
         prefix: String,
         ping: Ping,
     },
+    /// What a node answered to key i (INFO) or t (TRACE).
+    Report {
+        prefix: String,
+        title: &'static str,
+        report: Report,
+    },
+    /// The repeaters and sensors in range that answered a discovery (key d, Device tab).
+    Nearby(Report),
+    /// The radio took a contact change: the contact list follows.
+    Edited {
+        prefix: String,
+        edit: ContactEdit,
+    },
     /// My radio just heard a packet flooded through these relays (hashes of their keys, hex).
     Relayed(Vec<String>),
     /// The radio took a favorite change. Rewriting the contact dated it `written`: until the
@@ -230,6 +244,33 @@ pub enum ToRadio {
     AddChannel(String),
     /// Erase a conversation from the history; a MeshCore channel leaves the radio first.
     Delete(String),
+    /// Ask a repeater or room its owner, regions, clock, telemetry and neighbours (MeshCore).
+    Info(Node),
+    /// Trace the route to a repeater and back, with the SNR at each hop (MeshCore).
+    Trace(Node),
+    /// Ask the repeaters and sensors in range to answer (MeshCore).
+    Discover,
+    /// Change a contact on the radio (MeshCore).
+    EditContact(Node, ContactEdit),
+}
+
+/// A change to a contact on the radio.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ContactEdit {
+    /// Take it off the radio.
+    Remove,
+    /// Forget its route: the next message floods and finds a new one.
+    ResetPath,
+    /// Send it to my neighbours, so they can add it.
+    Share,
+}
+
+/// What a node answered to a request, as card lines (a label, then its value).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Report {
+    Waiting,
+    Lines(Vec<(String, String)>),
+    Failed(String),
 }
 
 /// Outcome of a ping (status request).
@@ -279,6 +320,12 @@ impl ToRadio {
             ToRadio::Pair | ToRadio::Pin(_) => return FromRadio::Pairing(Pairing::Failed(error)),
             ToRadio::AddChannel(name) => return FromRadio::Notice(format!("{name} not added: {error}")),
             ToRadio::Delete(_) => return FromRadio::Notice(format!("Not deleted: {error}")),
+            ToRadio::Info(node) | ToRadio::Trace(node) => {
+                let title = if matches!(self, ToRadio::Info(_)) { "INFO" } else { "TRACE" };
+                return FromRadio::Report { prefix: node.prefix.clone(), title, report: Report::Failed(error) };
+            }
+            ToRadio::Discover => return FromRadio::Nearby(Report::Failed(error)),
+            ToRadio::EditContact(_, edit) => return FromRadio::Notice(format!("{edit:?} failed: {error}")),
         };
         FromRadio::SendFailed { conv, text, error }
     }

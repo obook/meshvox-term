@@ -1520,3 +1520,70 @@ fn p_pings_a_favorite_person() {
     assert_eq!(app.selected_conv(), ALICE);
     assert!(matches!(press(&mut app, KeyCode::Char('p')), Some(ToRadio::Ping { companion: true, .. })), "{:?}", app.notice);
 }
+
+#[test]
+fn i_asks_a_room_or_repeater_and_refuses_a_person() {
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Contacts;
+    app.selected = 1;
+    assert!(matches!(press(&mut app, KeyCode::Char('i')), Some(ToRadio::Info(n)) if n.name == "Salon"));
+    assert_eq!(app.reports.get("0102030405aa"), Some(&("INFO", crate::radio::Report::Waiting)));
+    app.selected = 0;
+    assert_eq!(press(&mut app, KeyCode::Char('i')), None);
+    assert_eq!(app.notice.as_deref(), Some("Info: repeaters and rooms only"));
+}
+
+#[test]
+fn t_traces_a_repeater_with_a_known_route_only() {
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Contacts;
+    let mut rpt = node("0a0b0c0d0e0f", "Relais", NodeKind::Repeater, None);
+    rpt.path_len = -1;
+    app.apply(FromRadio::Nodes(vec![rpt.clone()]));
+    app.selected = 0;
+    assert_eq!(press(&mut app, KeyCode::Char('t')), None);
+    assert_eq!(app.notice.as_deref(), Some("Trace: no route known yet"));
+    rpt.path_len = 0;
+    app.apply(FromRadio::Nodes(vec![rpt]));
+    assert!(matches!(press(&mut app, KeyCode::Char('t')), Some(ToRadio::Trace(_))));
+}
+
+#[test]
+fn x_removes_the_contact_after_a_yes_only() {
+    use crate::radio::ContactEdit;
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Contacts;
+    app.selected = 0;
+    assert_eq!(press(&mut app, KeyCode::Char('x')), None);
+    assert_eq!(press(&mut app, KeyCode::Char('n')), None, "any other key keeps it");
+    assert!(app.remove.is_none());
+    press(&mut app, KeyCode::Char('x'));
+    assert!(matches!(
+        press(&mut app, KeyCode::Char('y')),
+        Some(ToRadio::EditContact(n, ContactEdit::Remove)) if n.prefix == ALICE
+    ));
+}
+
+#[test]
+fn a_shared_contact_says_so_on_its_card() {
+    use crate::radio::{ContactEdit, Report};
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Contacts;
+    app.selected = 0;
+    assert!(matches!(press(&mut app, KeyCode::Char('s')), Some(ToRadio::EditContact(_, ContactEdit::Share))));
+    app.apply(FromRadio::Edited { prefix: ALICE.into(), edit: ContactEdit::Share });
+    assert!(matches!(app.reports.get(ALICE), Some(("SHARE", Report::Lines(_)))));
+}
+
+#[test]
+fn d_in_the_device_tab_starts_a_discovery() {
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Device;
+    assert_eq!(press(&mut app, KeyCode::Char('d')), Some(ToRadio::Discover));
+    assert_eq!(app.reports.get(MY_RADIO), Some(&("NEARBY", crate::radio::Report::Waiting)));
+}

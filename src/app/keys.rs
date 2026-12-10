@@ -13,7 +13,7 @@ use super::settings::region_name;
 use super::{hashtag, kind_label, App, Filter, Ping, Tab, MY_RADIO};
 use crate::config::{MAX_TEXT_BYTES, SCROLL_STEP};
 use crate::map::MapView;
-use crate::radio::{Firmware, Link, NodeKind, Pairing, ToRadio};
+use crate::radio::{ContactEdit, Firmware, Link, Node, NodeKind, Pairing, Report, ToRadio};
 
 impl App {
     /// Handle one key press; returns the radio command it asks for, if any.
@@ -39,6 +39,11 @@ impl App {
         if let Some(conv) = self.delete.take() {
             return self.confirm_delete(conv, key.code);
         }
+        if let Some(node) = self.remove.take() {
+            // y removes it; any other key keeps it.
+            let yes = matches!(key.code, KeyCode::Char('y' | 'Y'));
+            return yes.then_some(ToRadio::EditContact(node, ContactEdit::Remove));
+        }
         if self.typing {
             return self.type_key(key.code);
         }
@@ -62,6 +67,11 @@ impl App {
             (Tab::Contacts | Tab::Map, KeyCode::Char('p')) => return self.ping(),
             (Tab::Contacts | Tab::Map, KeyCode::Char('r')) => return self.refresh(),
             (Tab::Contacts | Tab::Map, KeyCode::Char('f')) => return self.favorite(),
+            (Tab::Contacts | Tab::Map, KeyCode::Char('i')) => return self.info(),
+            (Tab::Contacts | Tab::Map, KeyCode::Char('t')) => return self.trace(),
+            (Tab::Contacts, KeyCode::Char('c')) => return self.edit_contact(ContactEdit::ResetPath),
+            (Tab::Contacts, KeyCode::Char('s')) => return self.edit_contact(ContactEdit::Share),
+            (Tab::Contacts, KeyCode::Char('x')) => self.remove = self.meshcore_node("Remove"),
             (Tab::Map, KeyCode::Char('[')) => self.select(self.selected.saturating_sub(1)),
             (Tab::Map, KeyCode::Char(']')) => self.select(self.selected + 1),
             (Tab::Map, KeyCode::Char('+' | '=')) => self.move_map(MapView::zoom_in),
@@ -73,6 +83,7 @@ impl App {
             (Tab::Map, KeyCode::Char('s')) => self.sweep = !self.sweep,
             (Tab::Device, KeyCode::Char('a')) => return self.advert(false),
             (Tab::Device, KeyCode::Char('f')) => return self.advert(true),
+            (Tab::Device, KeyCode::Char('d')) => return self.discover(),
             (Tab::Device, KeyCode::Char('p')) => return self.pair(),
             (Tab::Device, KeyCode::Char('r')) => return self.reboot(),
             (Tab::Device, KeyCode::Char(':')) => self.console = true,
@@ -376,6 +387,68 @@ impl App {
         }
         let key = self.nodes.iter().find(|n| n.prefix == conv)?.key.clone();
         Some(ToRadio::Favorite { key })
+    }
+
+    /// The selected node, for a MeshCore request named `what`; None, with a notice saying
+    /// why, when there is none to ask.
+    fn meshcore_node(&mut self, what: &str) -> Option<Node> {
+        let conv = self.selected_conv();
+        let why = if !matches!(self.link, Link::Connected(_)) {
+            "not connected"
+        } else if self.firmware != Firmware::MeshCore {
+            "MeshCore only"
+        } else if self.is_mine(&conv) {
+            "that is your own radio"
+        } else {
+            match self.nodes.iter().find(|n| n.prefix == conv) {
+                Some(node) => return Some(node.clone()),
+                None => "not in the radio's contacts",
+            }
+        };
+        self.notice = Some(format!("{what}: {why}"));
+        None
+    }
+
+    /// Key i: owner, regions, clock, telemetry and neighbours of a repeater or room.
+    fn info(&mut self) -> Option<ToRadio> {
+        let node = self.meshcore_node("Info")?;
+        if !matches!(node.kind, NodeKind::Repeater | NodeKind::Room) {
+            self.notice = Some("Info: repeaters and rooms only".into());
+            return None;
+        }
+        self.reports.insert(node.prefix.clone(), ("INFO", Report::Waiting));
+        Some(ToRadio::Info(node))
+    }
+
+    /// Key t: the route to a repeater and back, hop by hop. It follows a known route only.
+    fn trace(&mut self) -> Option<ToRadio> {
+        let node = self.meshcore_node("Trace")?;
+        let why = if node.kind != NodeKind::Repeater {
+            "repeaters only"
+        } else if node.path_len == -1 {
+            "no route known yet"
+        } else {
+            self.reports.insert(node.prefix.clone(), ("TRACE", Report::Waiting));
+            return Some(ToRadio::Trace(node));
+        };
+        self.notice = Some(format!("Trace: {why}"));
+        None
+    }
+
+    /// Keys c and s: forget the selected contact's route, or send it to my neighbours.
+    fn edit_contact(&mut self, edit: ContactEdit) -> Option<ToRadio> {
+        let what = if edit == ContactEdit::Share { "Share" } else { "Route reset" };
+        Some(ToRadio::EditContact(self.meshcore_node(what)?, edit))
+    }
+
+    /// Key d in the Device tab: ask the repeaters and sensors in range to answer.
+    fn discover(&mut self) -> Option<ToRadio> {
+        if !matches!(self.link, Link::Connected(_)) || self.firmware != Firmware::MeshCore {
+            self.notice = Some("Discovery: needs a connected MeshCore radio".into());
+            return None;
+        }
+        self.reports.insert(MY_RADIO.into(), ("NEARBY", Report::Waiting));
+        Some(ToRadio::Discover)
     }
 
     /// Read the contact list from the radio again, without waiting for the next advert.

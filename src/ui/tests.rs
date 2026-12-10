@@ -1230,3 +1230,18 @@ fn a_person_card_can_be_pinged_on_meshcore() {
     app.apply(FromRadio::Pong { prefix: "a4cb8fcbd941".into(), ping: crate::radio::Ping::Trace { rtt_ms: 4200, hops: 2, snr: None } });
     assert!(screen(&app).contains("2 HOPS"), "{}", screen(&app));
 }
+
+#[test]
+fn a_repeater_card_shows_its_info() {
+    use crate::radio::Report;
+    let mut app = App::new("x", vec![]);
+    let rpt = Node { prefix: "cfff1d2abf16".into(), name: "BASTIDE".into(), kind: NodeKind::Repeater, ..Default::default() };
+    app.apply(FromRadio::Nodes(vec![rpt]));
+    app.tab = Tab::Contacts;
+    app.filter = Filter::All;
+    assert!(screen(&app).contains("[I] INFO  [T] TRACE"));
+    let lines = vec![("OWNER".to_string(), "bbok".to_string()), ("VOLT".to_string(), "4.12 V".to_string())];
+    app.apply(FromRadio::Report { prefix: "cfff1d2abf16".into(), title: "INFO", report: Report::Lines(lines) });
+    let s = screen(&app);
+    assert!(s.contains("-- INFO") && s.contains("OWNER  bbok") && s.contains("VOLT   4.12 V"), "{s}");
+}

@@ -202,8 +202,16 @@ Keys:
   request to a MeshCore repeater or room, a path discovery to a MeshCore
   companion or sensor (the card shows the hops out), a traceroute on
   Meshtastic
+- `i`: what a MeshCore repeater or room tells, from the Contacts and Map
+  tabs: its owner, regions and clock (anyone may ask, along a known route),
+  then as a guest its telemetry and the neighbours it hears best
+- `t`: trace the route to a MeshCore repeater and back, with the SNR at
+  each hop (Contacts and Map tabs; the route must be known)
 - `f`: set or clear the favorite mark of the selected node on the radio
   (MeshCore), from the Contacts and Map tabs
+- `c`, `s` and `x` in the Contacts tab (MeshCore): forget the contact's
+  route (the next message floods), share the contact with the neighbours,
+  remove it from the radio after `y`
 - `s` in the Map tab, Hacker look: turn the radar sweep on or off
 - `p` in the Device tab: pair the radio again; type its PIN, then Enter
   (Esc cancels)
@@ -217,6 +225,8 @@ Keys:
   adverts), `set telemetry on`; `get` shows them. Also `advert`, `advert
   flood`, `map upload` (publish on map.meshcore.io), `reboot`, `pair`
 - `a` and `f` in the Device tab: advert to the neighbours, or to all
+- `d` in the Device tab: ask the repeaters and sensors in range to answer;
+  the card lists them for 15 s, with how each heard the other (MeshCore)
 - `r` in the Device tab: reboot the radio (MeshCore); the link comes back
   on its own, and a new node name reaches Bluetooth
 - `q` or Ctrl+C: quit
