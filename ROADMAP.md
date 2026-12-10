@@ -77,6 +77,10 @@ one step at a time.
 - [ ] Battery percentage compared with the Android app
 - [ ] `i`, `t`, `d`, `c`, `s` and `x` on a repeater and on the M11; the
   counters on the M1 card
+- [ ] Resend of a direct message: send to the M11 switched off, then read
+  the attempts in the log (`no ack from ...: attempt 2`, then 3 by flood)
+- [ ] Ping of a distant repeater (64LONS-PERLIC timed out at 20 s): does
+  the radio's suggested timeout give it enough time?
 
 ## Meshtastic support
 
