@@ -1218,3 +1218,15 @@ fn a_late_stamped_message_does_not_bring_back_an_earlier_day() {
     assert_eq!(s.matches(" Today ").count(), 1, "{s}");
     assert!(!s.contains(" Yesterday "), "{s}");
 }
+
+#[test]
+fn a_person_card_can_be_pinged_on_meshcore() {
+    let mut app = App::new("x", vec![]);
+    let m11 = Node { prefix: "a4cb8fcbd941".into(), name: "FR33M11".into(), kind: NodeKind::Chat, favorite: true, ..Default::default() };
+    app.apply(FromRadio::Nodes(vec![m11]));
+    app.tab = Tab::Contacts;
+    app.filter = Filter::Favorites;
+    assert!(screen(&app).contains("[P] PING"));
+    app.apply(FromRadio::Pong { prefix: "a4cb8fcbd941".into(), ping: crate::radio::Ping::Trace { rtt_ms: 4200, hops: 2, snr: None } });
+    assert!(screen(&app).contains("2 HOPS"), "{}", screen(&app));
+}

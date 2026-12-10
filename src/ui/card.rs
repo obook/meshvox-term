@@ -16,7 +16,7 @@ use super::{alert, faint, panel, strong, text, Theme};
 use crate::app::{App, Delivery, Ping, MY_RADIO};
 use crate::geo::{bearing_deg, cardinal, distance_km, format_distance};
 use crate::history::Msg;
-use crate::radio::{Firmware, Node, NodeKind};
+use crate::radio::{Node, NodeKind};
 
 /// "LABEL  value" row of the node card.
 pub(super) fn field<'a>(theme: Theme, label: &'a str, value: String, style: Style) -> Line<'a> {
@@ -36,7 +36,7 @@ pub(super) fn msgs_summary(app: &App, conv: &str) -> String {
 }
 
 /// Card lines for a contact: identity, distance, freshness, route, messages, then ping
-/// results for a repeater or room.
+/// results (a person answers a path discovery on MeshCore, a traceroute on Meshtastic).
 pub(super) fn node_lines<'a>(app: &App, node: &Node, theme: Theme) -> Vec<Line<'a>> {
     let mut lines = vec![
         field(theme, "ID", node.prefix.clone(), text(theme)),
@@ -100,10 +100,6 @@ pub(super) fn node_lines<'a>(app: &App, node: &Node, theme: Theme) -> Vec<Line<'
             acked.map_or("-".into(), |m| format!("LAST {}", hhmm(m.ts))),
             text(theme),
         ));
-        // Meshtastic can trace the route to any node.
-        if app.firmware == Firmware::MeshCore {
-            return lines;
-        }
     }
     lines.push(Line::styled("-- PING ------------------", faint(theme)));
     match app.pings.get(&node.prefix) {

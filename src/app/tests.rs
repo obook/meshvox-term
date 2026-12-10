@@ -1511,3 +1511,12 @@ fn the_receipt_of_my_message_dates_its_recipient() {
     app.apply(FromRadio::Record(Record::Ack { tag: "01020304".into() }));
     assert_ne!(app.nodes[alice].heard, 0);
 }
+
+#[test]
+fn p_pings_a_favorite_person() {
+    let mut app = filtered();
+    app.filter = Filter::Favorites;
+    app.selected = 0;
+    assert_eq!(app.selected_conv(), ALICE);
+    assert!(matches!(press(&mut app, KeyCode::Char('p')), Some(ToRadio::Ping { companion: true, .. })), "{:?}", app.notice);
+}
