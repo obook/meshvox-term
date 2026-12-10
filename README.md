@@ -69,6 +69,10 @@ the first radio it finds, MeshCore (named "MeshCore-...") or Meshtastic
 (found by its Bluetooth service), and reconnects on its own. The header
 names the firmware.
 
+On MeshCore, a direct message that gets no acknowledgement in the time the
+radio expects is sent again: once along its route, then once by flood after
+the route is reset.
+
 With Meshtastic:
 
 - channel 0 is the public channel; direct messages get a receipt when the

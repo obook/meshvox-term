@@ -18,6 +18,7 @@ mod pair;
 mod pair;
 mod ping;
 mod query;
+mod retry;
 mod session;
 mod task;
 #[cfg(test)]

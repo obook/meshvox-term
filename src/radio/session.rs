@@ -25,6 +25,7 @@ use super::convert::{
 use super::link::now;
 use super::ping::ping;
 use super::query;
+use super::retry;
 use super::{
     Battery, Change, ContactEdit, Firmware, FromRadio, HistoryWriteFailed, Link, MyRadio, Node, PairAsked,
     ToRadio,
@@ -542,12 +543,15 @@ pub(super) async fn send(
     let ts = chrono::Utc::now().timestamp();
     let msg = match cmd {
         ToRadio::SendDirect { prefix, text } => {
+            // Subscribed before sending, so the watch below sees a quick acknowledgement.
+            let events = radio.dispatcher().receiver();
             let info = radio
                 .commands()
                 .lock()
                 .await
-                .send_msg(Destination::Hex(prefix.clone()), text, None)
+                .send_msg(Destination::Hex(prefix.clone()), text, Some(ts as u32))
                 .await?;
+            retry::watch(radio, events, info.clone(), prefix.clone(), ts as u32, text.clone(), history.to_path_buf(), tx);
             Msg {
                 ts,
                 conv: prefix.clone(),

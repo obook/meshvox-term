@@ -646,3 +646,10 @@ mod query {
         assert_eq!(nearby_lines(vec![], &names), [("NEARBY".into(), "NO ANSWER".into())]);
     }
 }
+
+#[test]
+fn a_resent_message_keeps_its_timestamp_and_numbers_the_attempt() {
+    use super::retry::text_frame;
+    let frame = text_frame(2, 0x6000_0001, &[0xa4, 0xcb, 0x8f, 0xcb, 0xd9, 0x41], "hi");
+    assert_eq!(frame, [2, 0, 2, 0x01, 0, 0, 0x60, 0xa4, 0xcb, 0x8f, 0xcb, 0xd9, 0x41, b'h', b'i']);
+}
