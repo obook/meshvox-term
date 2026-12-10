@@ -110,6 +110,14 @@ pub enum FromRadio {
     },
     /// My radio just heard a packet flooded through these relays (hashes of their keys, hex).
     Relayed(Vec<String>),
+    /// The radio took a favorite change. Rewriting the contact dated it `written`: until the
+    /// radio dates it again, it was last heard `before`.
+    Favorited {
+        key: String,
+        favorite: bool,
+        written: u32,
+        before: u32,
+    },
     /// The radio took the advert, or did not (`error`).
     Advert {
         flood: bool,
@@ -188,6 +196,11 @@ pub enum ToRadio {
     Set(Change),
     /// Read the contact list again.
     Refresh,
+    /// Set or clear the favorite mark of a contact on the radio (MeshCore); `key` is its
+    /// full public key in hex.
+    Favorite {
+        key: String,
+    },
     /// Publish my radio on map.meshcore.io: name, key, position, radio settings (MeshCore).
     MapUpload,
     /// Remove the radio's bond and pair it again with the PIN it shows.
@@ -243,6 +256,7 @@ impl ToRadio {
             ToRadio::Reboot => return FromRadio::RebootFailed(error),
             ToRadio::Set(_) | ToRadio::MapUpload => return FromRadio::Done(Some(error)),
             ToRadio::Refresh => return FromRadio::Notice(format!("Refresh failed: {error}")),
+            ToRadio::Favorite { .. } => return FromRadio::Notice(format!("Favorite not changed: {error}")),
             ToRadio::Pair | ToRadio::Pin(_) => return FromRadio::Pairing(Pairing::Failed(error)),
             ToRadio::AddChannel(name) => return FromRadio::Notice(format!("{name} not added: {error}")),
             ToRadio::Delete(_) => return FromRadio::Notice(format!("Not deleted: {error}")),

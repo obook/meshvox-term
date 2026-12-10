@@ -61,6 +61,7 @@ impl App {
             (Tab::Contacts, KeyCode::Right) => self.move_filter(1),
             (Tab::Contacts | Tab::Map, KeyCode::Char('p')) => return self.ping(),
             (Tab::Contacts | Tab::Map, KeyCode::Char('r')) => return self.refresh(),
+            (Tab::Contacts | Tab::Map, KeyCode::Char('f')) => return self.favorite(),
             (Tab::Map, KeyCode::Char('[')) => self.select(self.selected.saturating_sub(1)),
             (Tab::Map, KeyCode::Char(']')) => self.select(self.selected + 1),
             (Tab::Map, KeyCode::Char('+' | '=')) => self.move_map(MapView::zoom_in),
@@ -360,6 +361,25 @@ impl App {
             return None;
         }
         Some(ToRadio::Advert { flood })
+    }
+
+    /// Set or clear the favorite mark of the selected node, on the radio (MeshCore).
+    fn favorite(&mut self) -> Option<ToRadio> {
+        if !matches!(self.link, Link::Connected(_)) {
+            self.notice = Some("Not connected, favorite not changed".into());
+            return None;
+        }
+        if self.firmware != Firmware::MeshCore {
+            self.notice = Some("Favorites are set on MeshCore only".into());
+            return None;
+        }
+        let conv = self.selected_conv();
+        if self.is_mine(&conv) {
+            self.notice = Some("That is your own radio".into());
+            return None;
+        }
+        let key = self.nodes.iter().find(|n| n.prefix == conv)?.key.clone();
+        Some(ToRadio::Favorite { key })
     }
 
     /// Read the contact list from the radio again, without waiting for the next advert.

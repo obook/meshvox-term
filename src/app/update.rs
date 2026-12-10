@@ -28,6 +28,7 @@ impl App {
                     self.channels.clear();
                     self.pings.clear();
                     self.seen.clear();
+                    self.rewritten.clear();
                     self.chat = self.public_conv().into();
                     keep = String::new();
                 }
@@ -45,6 +46,13 @@ impl App {
             FromRadio::Nodes(mut nodes) => {
                 self.names.extend(nodes.iter().map(|n| (n.prefix.clone(), n.name.clone())));
                 for n in &mut nodes {
+                    match self.rewritten.get(&n.key).copied() {
+                        Some((written, before)) if n.heard == written => n.heard = before,
+                        Some(_) => {
+                            self.rewritten.remove(&n.key);
+                        }
+                        None => {}
+                    }
                     if let Some(&at) = self.seen.get(&n.key) {
                         n.heard = n.heard.max(at);
                     }
@@ -63,6 +71,15 @@ impl App {
                     if let (Some((i, _)), None) = (relays.next(), relays.next()) {
                         self.heard(i, at);
                     }
+                }
+            }
+            FromRadio::Favorited { key, favorite, written, before } => {
+                // Shown on the card, not in a notice: the Hacker look prints notices as errors.
+                if let Some(n) = self.nodes.iter_mut().find(|n| n.key == key) {
+                    n.favorite = favorite;
+                }
+                if written != 0 {
+                    self.rewritten.insert(key, (written, before));
                 }
             }
             FromRadio::Channels(names) => self.channels = names,

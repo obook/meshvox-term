@@ -114,6 +114,9 @@ pub struct App {
     /// packet came through, a person who sent me a direct message, a node that answered a ping. A contacts refresh brings
     /// the radio's older date back: this one wins.
     pub seen: HashMap<String, u32>,
+    /// Contacts a favorite change rewrote, by key: the date the radio gave them then, and when
+    /// they were last heard before. Until the radio dates them again, the older date shows.
+    pub rewritten: HashMap<String, (u32, u32)>,
     /// The last advert my radio took this session: to the whole network or not, and when.
     pub advert: Option<(bool, i64)>,
     /// The radar sweep turns on the Hacker map (key s).
@@ -205,6 +208,7 @@ impl App {
             repeats: HashMap::new(),
             pings: HashMap::new(),
             seen: HashMap::new(),
+            rewritten: HashMap::new(),
             advert: None,
             sweep: false,
             pairing: None,

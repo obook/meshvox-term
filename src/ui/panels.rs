@@ -150,6 +150,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             (sideways, "filter", "FILTER"),
             ("Enter", "write", "COMPOSE"),
             ("p", "ping", "PING"),
+            ("f", "favorite", "FAV"),
             ("r", "refresh", "REFRESH"),
         ],
         (Tab::Map, _) => vec![
@@ -157,6 +158,7 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("+/-", "zoom", "ZOOM"),
             ("[ ]", "node", "NODE"),
             ("p", "ping", "PING"),
+            ("f", "favorite", "FAV"),
             ("r", "refresh", "REFRESH"),
             ("s", "", "SWEEP"), // Hacker look only
         ],

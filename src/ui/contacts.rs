@@ -163,7 +163,7 @@ pub(super) fn draw_contacts(frame: &mut Frame, app: &App, area: Rect, theme: The
     frame.render_widget(Paragraph::new(counts(app)).style(faint(theme)), count);
     if items.is_empty() {
         let empty = match app.filter {
-            Filter::Favorites => "No favorites yet: set them in the MeshVox app.",
+            Filter::Favorites => "No favorites yet: press f on a node.",
             _ => "No node heard yet.",
         };
         frame.render_widget(

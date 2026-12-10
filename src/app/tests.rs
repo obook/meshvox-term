@@ -1479,3 +1479,26 @@ fn a_ping_answer_dates_the_node() {
     app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Repeater, None)]));
     assert_ne!(app.nodes[0].heard, 0, "kept over a contacts refresh");
 }
+
+#[test]
+fn f_flips_a_favorite_without_dating_the_node() {
+    let mut app = connected();
+    app.typing = false;
+    app.tab = Tab::Contacts;
+    let Some(ToRadio::Favorite { key }) = press(&mut app, KeyCode::Char('f')) else {
+        panic!("no favorite command");
+    };
+    let i = app.nodes.iter().position(|n| n.key == key).unwrap();
+    app.apply(FromRadio::Favorited { key: key.clone(), favorite: true, written: 1000, before: 500 });
+    assert!(app.nodes[i].favorite);
+    let mut refreshed = app.nodes.clone();
+    // The radio dated the rewrite: the app keeps when the node was last heard.
+    refreshed[i].heard = 1000;
+    app.apply(FromRadio::Nodes(refreshed.clone()));
+    assert_eq!(app.nodes[i].heard, 500);
+    // A real date later: shown.
+    refreshed[i].heard = 2000;
+    app.apply(FromRadio::Nodes(refreshed));
+    assert_eq!(app.nodes[i].heard, 2000);
+    assert!(app.rewritten.is_empty());
+}

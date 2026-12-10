@@ -161,7 +161,7 @@ The screen has four tabs, as in the MeshVox Android app:
   radio), Contacts first; and the online, offline and total counts. The
   Map tab's card and its `[` and `]` keys follow the filtered list: pick
   Repeaters to ping a repeater. The favorites are the
-  ones set on the radio, from the MeshVox app for instance
+  ones set on the radio, with `f` or from the MeshVox app
 - **3 Map**: the map and the selected node's card, with a legend of the
   map's marks and colors under it
 - **4 Device**: my radio's card, and the console that changes its settings
@@ -200,6 +200,8 @@ Keys:
   node (Map)
 - `p`: ping the selected node (MeshCore repeater or room), or trace the
   route to it (Meshtastic), from the Contacts and Map tabs
+- `f`: set or clear the favorite mark of the selected node on the radio
+  (MeshCore), from the Contacts and Map tabs
 - `s` in the Map tab, Hacker look: turn the radar sweep on or off
 - `p` in the Device tab: pair the radio again; type its PIN, then Enter
   (Esc cancels)

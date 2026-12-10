@@ -47,9 +47,9 @@ one step at a time.
   counts; favorites read from the radio
 - [x] Contacts: a wider list, and a satellite before the nodes that gave
   their position
-- [ ] Contacts: set or clear a favorite (needs reading one contact by key
-  before writing it back), sorting; add, remove, share, reset path, set a
-  route by hand, export and import as `meshcore://` links
+- [x] Contacts: set or clear a favorite with `f` (MeshCore)
+- [ ] Contacts: sorting; add, remove, share, reset path, set a route by
+  hand, export and import as `meshcore://` links
 - [ ] Contacts: nodes heard in an advert but not added, listed apart and
   added with one key; auto-add settings (all, by type, by hop count,
   overwrite the oldest non-favorite when the list is full)

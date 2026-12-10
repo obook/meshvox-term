@@ -121,6 +121,12 @@ pub(super) async fn session(
                     });
                     continue;
                 }
+                if let ToRadio::Favorite { key } = &cmd {
+                    if let Err(e) = favorite(radio, tx, key).await {
+                        let _ = tx.send(cmd.failed(format!("{e:#}")));
+                    }
+                    continue;
+                }
                 if let ToRadio::AddChannel(_) | ToRadio::Delete(_) = &cmd {
                     if let Err(e) = edit_chats(radio, history, tx, &cmd, &mut secrets).await {
                         let _ = tx.send(cmd.failed(format!("{e:#}")));
@@ -314,6 +320,27 @@ pub(super) async fn contacts(
     Ok(names)
 }
 
+/// Flip a contact's favorite bit (bit 0 of its flags). The radio replaces the whole contact,
+/// so it is read first and written back with only that bit changed, as MeshVox does.
+async fn favorite(radio: &MeshCore, tx: &Sender<FromRadio>, key: &str) -> anyhow::Result<()> {
+    let list = radio.commands().lock().await.get_contacts_with_timeout(0, CONTACTS_TIMEOUT).await?;
+    let Some(mut contact) = list.into_iter().find(|c| c.public_key_hex() == key) else {
+        anyhow::bail!("not in the radio's contacts");
+    };
+    let before = Node::from(&contact).heard;
+    contact.flags ^= 1;
+    radio.commands().lock().await.add_contact(&contact).await?;
+    // The radio dated the contact when it rewrote it: read that date, to tell it from a real one.
+    let since = contact.last_modification_timestamp;
+    let changed = radio.commands().lock().await.get_contacts_with_timeout(since, CONTACTS_TIMEOUT).await?;
+    let written = changed
+        .iter()
+        .find(|c| c.public_key_hex() == key)
+        .map_or(0, |c| c.last_modification_timestamp);
+    let _ = tx.send(FromRadio::Favorited { key: key.into(), favorite: contact.flags & 1 != 0, written, before });
+    Ok(())
+}
+
 /// Send the names of the radio's channels to the UI (the public one keeps its own); return
 /// the secret of each channel, by index. An empty slot has no name.
 async fn channels(radio: &MeshCore, tx: &Sender<FromRadio>) -> anyhow::Result<HashMap<u8, [u8; 16]>> {
@@ -492,6 +519,7 @@ pub(super) async fn send(
         // AddChannel and Delete: edit_chats().
         ToRadio::Ping { .. }
         | ToRadio::Refresh
+        | ToRadio::Favorite { .. }
         | ToRadio::Pair
         | ToRadio::Pin(_)
         | ToRadio::AddChannel(_)
