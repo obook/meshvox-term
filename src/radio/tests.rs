@@ -66,6 +66,18 @@ fn channel_text_is_sender_then_text() {
 }
 
 #[test]
+fn a_message_keeps_its_send_time_unless_the_clock_looks_wrong() {
+    let now = chrono::Utc::now().timestamp();
+    let hour_ago = (now - 3600) as u32;
+    assert_eq!(sent_at(hour_ago), now - 3600);
+    for wrong in [0, (now + 3600) as u32, (now - 8 * 86_400) as u32] {
+        assert!((sent_at(wrong) - now).abs() <= 1, "{wrong}");
+    }
+    // A sender a minute ahead: not in the future.
+    assert!(sent_at((now + 60) as u32) <= chrono::Utc::now().timestamp());
+}
+
+#[test]
 fn channel_text_without_sender() {
     let m = channel_msg(&channel("no separator"));
     assert_eq!((m.from.as_str(), m.text.as_str()), ("?", "no separator"));

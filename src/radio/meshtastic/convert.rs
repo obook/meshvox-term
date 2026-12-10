@@ -19,7 +19,7 @@ use meshtastic::protobufs::{
 
 use crate::geo::pos_from_e7;
 use crate::history::{Msg, MT_PUBLIC};
-use crate::radio::convert::received_now;
+use crate::radio::convert::sent_at;
 use crate::radio::{Battery, MyRadio, Node, NodeKind, Ping};
 
 /// Conversation key of a node: "mt:" and its node id ("!" and 8 hex digits).
@@ -107,7 +107,8 @@ pub fn text_msg(p: &MeshPacket, text: &str, my_num: u32, names: &HashMap<u32, St
         format!("mt:channel:{}", p.channel)
     };
     Msg {
-        ts: received_now(),
+        // Stamped by my radio when it heard the packet.
+        ts: sent_at(p.rx_time),
         conv,
         from: names
             .get(&p.from)

@@ -156,13 +156,17 @@ pub(super) fn kind_name(kind: NodeKind) -> &'static str {
     }
 }
 
-/// "22:39": local time of a Unix timestamp.
+/// "22:39" today, "08/12 22:39" another day: local time of a Unix timestamp.
 pub(super) fn hhmm(ts: i64) -> String {
-    chrono::Local
-        .timestamp_opt(ts, 0)
-        .single()
-        .map(|time| time.format("%H:%M").to_string())
-        .unwrap_or_default()
+    let Some(time) = chrono::Local.timestamp_opt(ts, 0).single() else {
+        return String::new();
+    };
+    let format = if time.date_naive() == chrono::Local::now().date_naive() {
+        "%H:%M"
+    } else {
+        "%d/%m %H:%M"
+    };
+    time.format(format).to_string()
 }
 
 /// "250" or "62.5" kHz.

@@ -1182,3 +1182,10 @@ fn a_station_that_gave_its_position_gets_a_satellite() {
     app.ascii = true;
     assert!(normal(&app).contains("@  Located"));
 }
+
+#[test]
+fn a_time_from_another_day_shows_its_date() {
+    let now = chrono::Utc::now().timestamp();
+    assert_eq!(hhmm(now).len(), 5, "today: HH:MM");
+    assert!(hhmm(now - 3 * 86_400).contains('/'), "another day: DD/MM HH:MM");
+}

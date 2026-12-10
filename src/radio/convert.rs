@@ -246,9 +246,17 @@ impl From<&Contact> for Node {
     }
 }
 
-/// Our clock, not the sender's: a node's clock can be far off.
-pub(super) fn received_now() -> i64 {
-    chrono::Utc::now().timestamp()
+/// When a message was sent: the time stamped in it, unless that clock looks wrong (ahead of
+/// ours by more than 5 minutes, or a week old), then ours. Messages the radio kept while
+/// unplugged so keep the time they arrived on air, not the time they reach the app.
+pub(super) fn sent_at(stamped: u32) -> i64 {
+    let now = chrono::Utc::now().timestamp();
+    let stamped = i64::from(stamped);
+    if (now - 7 * 86_400..=now + 300).contains(&stamped) {
+        stamped.min(now)
+    } else {
+        now
+    }
 }
 
 /// Channel text arrives as "<sender>: <text>". Channel 0 is the public one.
@@ -300,7 +308,7 @@ pub fn channel_msg(message: &ChannelMessage) -> Msg {
         channel_conv(message.channel_idx)
     };
     Msg {
-        ts: received_now(),
+        ts: sent_at(message.sender_timestamp),
         conv,
         from: from.into(),
         text: text.into(),
@@ -317,7 +325,7 @@ pub fn contact_msg(message: &ContactMessage, names: &HashMap<String, String>) ->
         .cloned()
         .unwrap_or_else(|| prefix.clone());
     Msg {
-        ts: received_now(),
+        ts: sent_at(message.sender_timestamp),
         conv: prefix,
         from,
         text: message.text.clone(),
