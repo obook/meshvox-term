@@ -543,3 +543,20 @@ fn a_long_route_waits_longer_than_the_floor() {
     assert_eq!(answer_within(4000), PING_TIMEOUT, "a short route keeps the floor");
     assert_eq!(answer_within(32_000), std::time::Duration::from_secs(40));
 }
+
+#[test]
+fn stats_frames_give_the_counters() {
+    // noise -112, last RSSI -95, SNR 5.25 dB, 12 s sent, 3600 s heard; 1000 packets in, 40 out.
+    let mut radio = vec![];
+    radio.extend((-112i16).to_le_bytes());
+    radio.extend([(-95i8) as u8, 21]);
+    radio.extend(12u32.to_le_bytes());
+    radio.extend(3600u32.to_le_bytes());
+    let mut packets = vec![];
+    for n in [1000u32, 40, 1, 2, 3, 4] {
+        packets.extend(n.to_le_bytes());
+    }
+    let s = stats(&radio, &packets).unwrap();
+    assert_eq!((s.noise, s.rssi, s.snr, s.tx_air, s.rx_air, s.recv, s.sent), (-112, -95, 5.25, 12, 3600, 1000, 40));
+    assert_eq!(stats(&radio[..5], &packets), None, "a short frame");
+}

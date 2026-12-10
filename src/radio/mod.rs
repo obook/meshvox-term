@@ -54,6 +54,22 @@ pub struct Battery {
     pub total_kb: Option<u32>,
 }
 
+/// What my radio counts since it started (MeshCore, firmware v8 and later).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    /// Noise floor, dBm.
+    pub noise: i16,
+    /// Signal of the last packet heard: RSSI in dBm, SNR in dB.
+    pub rssi: i8,
+    pub snr: f32,
+    /// Seconds spent sending and receiving.
+    pub tx_air: u32,
+    pub rx_air: u32,
+    /// Packets received and sent.
+    pub recv: u32,
+    pub sent: u32,
+}
+
 /// What my radio says about itself.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MyRadio {
@@ -91,6 +107,7 @@ pub enum FromRadio {
     Link(Link),
     SelfPos(Option<Pos>),
     Battery(Battery),
+    Stats(Stats),
     MyRadio(MyRadio),
     Nodes(Vec<Node>),
     /// The names of the radio's channels, by conversation key.

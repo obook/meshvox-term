@@ -14,7 +14,7 @@ use sha2::Digest;
 use meshcore_rs::events::{ChannelMessage, Contact, ContactMessage};
 use meshcore_rs::parsing::hex_encode;
 
-use super::{Change, MyRadio, Node, NodeKind};
+use super::{Change, MyRadio, Node, NodeKind, Stats};
 use crate::geo::pos_from_micro;
 use crate::history::{Msg, PUBLIC};
 
@@ -141,6 +141,27 @@ pub fn hashtag_key(name: &str) -> [u8; 16] {
 pub fn flood_scope_frame(region: Option<&str>) -> Vec<u8> {
     let key = region.map(hashtag_key);
     [&[54, 0][..], key.as_ref().map_or(&[][..], |k| &k[..])].concat()
+}
+
+/// Firmware CMD_GET_STATS, then the kind of counters asked for.
+pub const CMD_GET_STATS: u8 = 56;
+pub const STATS_RADIO: u8 = 1;
+pub const STATS_PACKETS: u8 = 2;
+
+/// My radio's counters, from the raw answers meshcore-rs passes on (the bytes after the stats
+/// kind): radio [noise i16][rssi i8][snr x4 i8][tx air u32][rx air u32], packets [recv u32]
+/// [sent u32]...
+pub fn stats(radio: &[u8], packets: &[u8]) -> Option<Stats> {
+    let u32_at = |b: &[u8], i: usize| Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?));
+    Some(Stats {
+        noise: i16::from_le_bytes(radio.get(..2)?.try_into().ok()?),
+        rssi: *radio.get(2)? as i8,
+        snr: f32::from(*radio.get(3)? as i8) / 4.0,
+        tx_air: u32_at(radio, 4)?,
+        rx_air: u32_at(radio, 8)?,
+        recv: u32_at(packets, 0)?,
+        sent: u32_at(packets, 4)?,
+    })
 }
 
 /// Firmware CMD_GET_DEFAULT_FLOOD_SCOPE; meshcore-rs does not know it.

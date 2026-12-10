@@ -120,6 +120,12 @@ pub(super) fn radio_lines<'a>(app: &App, radio: &MyRadio, theme: Theme) -> Vec<L
         (Some(false), _) => field(theme, "GPS", "OFF".into(), text(theme)),
         (None, _) => field(theme, "GPS", "-".into(), faint(theme)),
     });
+    if let Some(s) = app.stats {
+        lines.push(field(theme, "NOISE", format!("{} dBm  LAST {} dBm {:.1} dB", s.noise, s.rssi, s.snr), text(theme)));
+        let air = |secs: u32| if secs < 60 { format!("{secs} S") } else { uptime(secs) };
+        lines.push(field(theme, "AIR", format!("TX {}  RX {}", air(s.tx_air), air(s.rx_air)), text(theme)));
+        lines.push(field(theme, "PKTS", format!("RX {}  TX {}", s.recv, s.sent), text(theme)));
+    }
     // shortcut: the maximum is not shown; meshcore-rs 0.2.0 caps the firmware's value at 255.
     lines.push(field(
         theme,

@@ -19,7 +19,8 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert::{
     change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, relay_hashes, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
-    flood_scope_frame, hashtag_key, my_radio, region_from_frame, CMD_GET_DEFAULT_REGION, MAP_UPLOAD_URL,
+    flood_scope_frame, hashtag_key, my_radio, region_from_frame, stats, CMD_GET_DEFAULT_REGION, CMD_GET_STATS,
+    MAP_UPLOAD_URL, STATS_PACKETS, STATS_RADIO,
 };
 use super::link::now;
 use super::ping::ping;
@@ -59,6 +60,8 @@ pub(super) async fn session(
         }
     }
     battery(radio, tx).await?;
+    // A firmware older than v8 has no counters: asked once per connection, then left alone.
+    let mut counters = read_stats(radio, tx).await;
     let mut names = contacts(radio, tx).await?;
     drain(radio, history, tx, &names).await?;
     // Names and repeat counts are a comfort: a radio that does not give its channels still works.
@@ -143,6 +146,9 @@ pub(super) async fn session(
             }
             _ = tick.tick() => {
                 battery(radio, tx).await?;
+                if counters {
+                    counters = read_stats(radio, tx).await;
+                }
                 // Slot 0 is always there: the names were not read at connect, ask again.
                 if secrets.is_empty() {
                     if let Ok(read) = channels(radio, tx).await {
@@ -298,6 +304,31 @@ pub(super) async fn battery(radio: &MeshCore, tx: &Sender<FromRadio>) -> anyhow:
         total_kb: info.total_kb,
     }));
     Ok(())
+}
+
+/// Send my radio's counters to the UI; false when the radio does not give them.
+async fn read_stats(radio: &MeshCore, tx: &Sender<FromRadio>) -> bool {
+    let cmd = radio.commands().lock().await;
+    let mut raw = Vec::new();
+    for (kind, answer) in [(STATS_RADIO, EventType::StatsRadio), (STATS_PACKETS, EventType::StatsPackets)] {
+        let reply = cmd
+            .send_multi(&[CMD_GET_STATS, kind], &[answer, EventType::Error], meshcore_rs::commands::DEFAULT_TIMEOUT)
+            .await;
+        match reply.map(|e| e.payload) {
+            Ok(EventPayload::Stats(data)) => raw.push(data.raw),
+            other => {
+                tracing::info!("stats: {other:?}");
+                return false;
+            }
+        }
+    }
+    match stats(&raw[0], &raw[1]) {
+        Some(counters) => {
+            let _ = tx.send(FromRadio::Stats(counters));
+            true
+        }
+        None => false,
+    }
 }
 
 /// Send the contact list to the UI; return prefix -> name.

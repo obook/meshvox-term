@@ -23,7 +23,7 @@ use crate::geo::{distance_km, format_distance, Pos};
 use crate::history::{is_meshtastic, Msg, Record, MT_PUBLIC, PUBLIC};
 use crate::map::MapView;
 pub use crate::radio::Ping;
-use crate::radio::{Battery, Firmware, Link, MyRadio, Node, NodeKind, Pairing};
+use crate::radio::{Battery, Firmware, Link, MyRadio, Node, NodeKind, Pairing, Stats};
 
 /// How far a message I sent went, as MeshVox shows it with ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -93,6 +93,8 @@ pub struct App {
     pub firmware: Firmware,
     pub self_pos: Option<Pos>,
     pub battery: Option<Battery>,
+    /// My radio's counters (MeshCore v8 and later).
+    pub stats: Option<Stats>,
     pub me: Option<MyRadio>,
     /// When the current link came up.
     pub connected_since: Option<std::time::Instant>,
@@ -198,6 +200,7 @@ impl App {
             firmware: Firmware::MeshCore,
             self_pos: None,
             battery: None,
+            stats: None,
             me: None,
             connected_since: None,
             nodes: vec![],

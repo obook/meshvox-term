@@ -24,6 +24,7 @@ impl App {
                     self.firmware = firmware;
                     self.nodes.clear();
                     self.battery = None;
+                    self.stats = None;
                     self.me = None;
                     self.channels.clear();
                     self.pings.clear();
@@ -43,6 +44,7 @@ impl App {
             FromRadio::MyRadio(me) => self.me = Some(me),
             FromRadio::SelfPos(pos) => self.self_pos = pos,
             FromRadio::Battery(b) => self.battery = Some(b),
+            FromRadio::Stats(s) => self.stats = Some(s),
             FromRadio::Nodes(mut nodes) => {
                 self.names.extend(nodes.iter().map(|n| (n.prefix.clone(), n.name.clone())));
                 for n in &mut nodes {
