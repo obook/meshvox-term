@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 use crate::events::*;
-use crate::packets::{BinaryReqType, ControlType, PacketType, PayloadType};
+use crate::packets::{BinaryReqType, PacketType, PayloadType};
 use crate::parsing::*;
 use crate::{Result, CHANNEL_INFO_LEN, CHANNEL_NAME_LEN, CHANNEL_SECRET_LEN};
 
@@ -636,55 +636,6 @@ impl MessageReader {
                         self.dispatcher.emit(event).await;
                     }
                 }
-            }
-
-            PacketType::ControlData => {
-                if !payload.is_empty() {
-                    let control_type = ControlType::from(payload[0]);
-                    match control_type {
-                        ControlType::NodeDiscoverResp => {
-                            // Parse discover response
-                            let mut entries = Vec::new();
-                            let mut offset = 1;
-                            while offset + 38 <= payload.len() {
-                                let pubkey = payload[offset..offset + 32].to_vec();
-                                let name = read_string(payload, offset + 32, 32);
-                                entries.push(DiscoverEntry { pubkey, name });
-                                offset += 64;
-                            }
-                            let event = MeshCoreEvent::new(
-                                EventType::DiscoverResponse,
-                                EventPayload::DiscoverResponse(entries),
-                            );
-                            self.dispatcher.emit(event).await;
-                        }
-                        _ => {
-                            let event = MeshCoreEvent::new(
-                                EventType::ControlData,
-                                EventPayload::Bytes(payload.to_vec()),
-                            );
-                            self.dispatcher.emit(event).await;
-                        }
-                    }
-                }
-            }
-
-            PacketType::TraceData => {
-                // Parse trace hops
-                let mut hops = Vec::new();
-                let mut offset = 0;
-                while offset + 7 <= payload.len() {
-                    let prefix: [u8; 6] = read_bytes(payload, offset).unwrap_or([0; 6]);
-                    let snr_raw = payload[offset + 6] as i8;
-                    let snr = snr_raw as f32 / 4.0;
-                    hops.push(TraceHop { prefix, snr });
-                    offset += 7;
-                }
-                let event = MeshCoreEvent::new(
-                    EventType::TraceData,
-                    EventPayload::TraceData(TraceInfo { hops }),
-                );
-                self.dispatcher.emit(event).await;
             }
 
             PacketType::AdvertResponse => {
@@ -1476,37 +1427,6 @@ mod tests {
         match event.payload {
             EventPayload::Telemetry(data) => assert_eq!(data, vec![0xAA, 0xBB, 0xCC]),
             _ => panic!("Expected Telemetry payload"),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_handle_rx_trace_data() {
-        let (reader, dispatcher) = create_reader();
-        let mut receiver = dispatcher.receiver();
-
-        let mut data = vec![PacketType::TraceData as u8];
-        // Hop 1: 6 bytes prefix + 1 byte snr
-        data.extend_from_slice(&[0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
-        data.push(40); // snr = 10.0
-                       // Hop 2
-        data.extend_from_slice(&[0x11, 0x12, 0x13, 0x14, 0x15, 0x16]);
-        data.push(20); // snr = 5.0
-
-        reader.handle_rx(data).await.unwrap();
-
-        let event = tokio::time::timeout(Duration::from_millis(100), receiver.recv())
-            .await
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(event.event_type, EventType::TraceData);
-        match event.payload {
-            EventPayload::TraceData(info) => {
-                assert_eq!(info.hops.len(), 2);
-                assert_eq!(info.hops[0].snr, 10.0);
-                assert_eq!(info.hops[1].snr, 5.0);
-            }
-            _ => panic!("Expected TraceData payload"),
         }
     }
 
@@ -2312,61 +2232,6 @@ mod tests {
         // Should not emit any event since payload < 5 bytes
         let result = tokio::time::timeout(Duration::from_millis(50), receiver.recv()).await;
         assert!(result.is_err());
-    }
-
-    #[tokio::test]
-    async fn test_handle_rx_control_data_discover_resp() {
-        let (reader, dispatcher) = create_reader();
-        let mut receiver = dispatcher.receiver();
-
-        let mut data = vec![PacketType::ControlData as u8];
-        data.push(ControlType::NodeDiscoverResp as u8);
-        // Entry: 32 bytes pubkey + 32 byte name
-        let mut entry = vec![0u8; 64];
-        entry[0..6].copy_from_slice(&[0x01, 0x02, 0x03, 0x04, 0x05, 0x06]);
-        entry[32..37].copy_from_slice(b"Node1");
-        data.extend_from_slice(&entry);
-
-        reader.handle_rx(data).await.unwrap();
-
-        let event = tokio::time::timeout(Duration::from_millis(100), receiver.recv())
-            .await
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(event.event_type, EventType::DiscoverResponse);
-        match event.payload {
-            EventPayload::DiscoverResponse(entries) => {
-                assert_eq!(entries.len(), 1);
-                assert_eq!(entries[0].name, "Node1");
-            }
-            _ => panic!("Expected DiscoverResponse payload"),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_handle_rx_control_data_other() {
-        let (reader, dispatcher) = create_reader();
-        let mut receiver = dispatcher.receiver();
-
-        let mut data = vec![PacketType::ControlData as u8];
-        data.push(ControlType::NodeDiscoverReq as u8); // Not a response
-        data.extend_from_slice(&[0x01, 0x02, 0x03]);
-
-        reader.handle_rx(data).await.unwrap();
-
-        let event = tokio::time::timeout(Duration::from_millis(100), receiver.recv())
-            .await
-            .unwrap()
-            .unwrap();
-
-        assert_eq!(event.event_type, EventType::ControlData);
-        match event.payload {
-            EventPayload::Bytes(d) => {
-                assert_eq!(d[0], ControlType::NodeDiscoverReq as u8);
-            }
-            _ => panic!("Expected Bytes payload"),
-        }
     }
 
     #[tokio::test]
