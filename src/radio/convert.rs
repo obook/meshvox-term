@@ -11,12 +11,12 @@ use std::collections::HashMap;
 use aes::cipher::{generic_array::GenericArray, BlockDecrypt, KeyInit};
 use aes::Aes128;
 use sha2::Digest;
-use meshcore_rs::events::{ChannelMessage, Contact, ContactMessage};
+use meshcore_rs::events::{ChannelMessage, Contact, ContactMessage, LogData};
 use meshcore_rs::parsing::hex_encode;
 
 use super::{Change, MyRadio, Node, NodeKind, Stats};
 use crate::geo::pos_from_micro;
-use crate::history::{Msg, PUBLIC};
+use crate::history::{Msg, Via, PUBLIC};
 
 /// `dev` is missing on firmwares that do not answer the device query.
 pub fn my_radio(
@@ -347,7 +347,37 @@ pub fn channel_msg(message: &ChannelMessage) -> Msg {
         text: text.into(),
         outgoing: false,
         ack: None,
+        via: None,
     }
+}
+
+/// How a channel message reached my radio. The message only counts its hops: the relays come
+/// from the same message among the `packets` the radio heard. It may have heard several copies,
+/// each by its own path: the first with that many relays is taken.
+pub fn via<'a>(
+    message: &ChannelMessage,
+    secret: Option<&[u8; 16]>,
+    packets: impl IntoIterator<Item = &'a LogData>,
+) -> Option<Via> {
+    // Not flooded: the firmware gives no hop count.
+    if message.path_len == 0xFF {
+        return None;
+    }
+    // The 2 high bits are the size of a relay's hash.
+    let hops = message.path_len & 0x3F;
+    let relays_of_copy = |packet: &LogData| {
+        let relays = relay_hashes(packet.header.as_ref()?);
+        if relays.len() != usize::from(hops) {
+            return None;
+        }
+        let (ts, text) = group_text(&packet.payload, secret?)?;
+        (ts == message.sender_timestamp && text == message.text).then_some(relays)
+    };
+    Some(Via {
+        hops,
+        relays: packets.into_iter().find_map(relays_of_copy).unwrap_or_default(),
+        snr: message.snr,
+    })
 }
 
 /// `names` maps a contact prefix (hex) to its name.
@@ -364,5 +394,6 @@ pub fn contact_msg(message: &ContactMessage, names: &HashMap<String, String>) ->
         text: message.text.clone(),
         outgoing: false,
         ack: None,
+        via: None,
     }
 }

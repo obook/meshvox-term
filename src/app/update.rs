@@ -11,7 +11,7 @@ use crate::config::FIT_RADIUS_KM;
 use crate::geo::{distance_km, Pos};
 use crate::history::Record;
 use crate::map::MapView;
-use crate::radio::{ContactEdit, FromRadio, Link, NodeKind, Pairing, Ping, Report};
+use crate::radio::{ContactEdit, FromRadio, Link, Pairing, Ping, Report};
 
 impl App {
     pub fn apply(&mut self, update: FromRadio) {
@@ -65,13 +65,7 @@ impl App {
             FromRadio::Relayed(hashes) => {
                 let at = u32::try_from(chrono::Utc::now().timestamp()).unwrap_or(0);
                 for hash in hashes {
-                    // Dated only when the hash names a single repeater or room, as in MeshVox.
-                    // Limit: only saved contacts count; with 1-byte hashes an unsaved relay can
-                    // date a saved one with the same first byte.
-                    let mut relays = self.nodes.iter().enumerate().filter(|(_, n)| {
-                        matches!(n.kind, NodeKind::Repeater | NodeKind::Room) && n.key.starts_with(&hash)
-                    });
-                    if let (Some((i, _)), None) = (relays.next(), relays.next()) {
+                    if let Some(i) = self.relay(&hash) {
                         self.heard(i, at);
                     }
                 }

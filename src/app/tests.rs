@@ -8,7 +8,7 @@
 use super::*;
 use crate::config::{MAX_TEXT_BYTES, SCROLL_STEP};
 use crate::map::FOCUS_ZOOM;
-use crate::history::MT_PUBLIC;
+use crate::history::{Via, MT_PUBLIC};
 use crate::radio::{Firmware, FromRadio, ToRadio};
 use super::Filter;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -33,7 +33,7 @@ fn incoming(conv: &str, text: &str) -> Record {
         from: "x".into(),
         text: text.into(),
         outgoing: false,
-        ack: None,
+        ack: None, via: None,
     })
 }
 
@@ -290,6 +290,7 @@ fn ack_marks_received() {
         text: "hi".into(),
         outgoing: true,
         ack: Some("01020304".into()),
+        via: None,
     };
     assert_eq!(app.status(&sent), Some(Delivery::Sent));
     app.apply(FromRadio::Record(Record::Ack {
@@ -300,6 +301,7 @@ fn ack_marks_received() {
     let public = Msg {
         conv: PUBLIC.into(),
         ack: Some("ch0:1700000000".into()),
+        via: None,
         ..sent.clone()
     };
     assert_eq!(app.status(&public), Some(Delivery::Sent));
@@ -309,7 +311,7 @@ fn ack_marks_received() {
         }));
     }
     assert_eq!(app.status(&public), Some(Delivery::Repeated(2)));
-    let meshtastic = Msg { ack: None, ..public };
+    let meshtastic = Msg { ack: None, via: None, ..public };
     assert_eq!(app.status(&meshtastic), None);
 }
 
@@ -384,7 +386,7 @@ fn first_of_two_sends_fails() {
         from: "me".into(),
         text: "B".into(),
         outgoing: true,
-        ack: None,
+        ack: None, via: None,
     };
     app.apply(FromRadio::Record(Record::Msg(b)));
     assert_eq!(app.input, "A");
@@ -1441,11 +1443,35 @@ fn a_flooded_packet_dates_the_single_relay_its_path_names() {
 }
 
 #[test]
+fn the_first_relays_of_a_sender_are_counted_most_first() {
+    let from = |from: &str, relays: &[&str]| {
+        let Record::Msg(msg) = incoming(PUBLIC, "hi") else { unreachable!() };
+        let relays: Vec<String> = relays.iter().map(|r| r.to_string()).collect();
+        let via = Some(Via { hops: relays.len() as u8, relays, snr: None });
+        Record::Msg(Msg { from: from.into(), via, ..msg })
+    };
+    let mut app = App::new("x", vec![
+        from("Alice", &["cd", "ab"]),
+        from("Alice", &["ab", "cd"]),
+        // The same repeater, named by a longer hash.
+        from("Alice", &["ab11"]),
+        from("Alice", &[]),
+        from("Bob", &["ef"]),
+        incoming(PUBLIC, "from an older version"),
+    ]);
+    let pier = Node { key: "ab1100".into(), ..node("ab1100000000", "Pier", NodeKind::Repeater, None) };
+    app.apply(FromRadio::Nodes(vec![pier]));
+    assert_eq!(app.first_relays("Alice"), [("Pier".to_string(), 2), ("cd".to_string(), 1)]);
+    assert_eq!(app.first_relays("Bob"), [("ef".to_string(), 1)]);
+    assert!(app.first_relays("Carol").is_empty());
+}
+
+#[test]
 fn a_direct_message_dates_its_sender() {
     let mut app = connected();
     app.apply(FromRadio::Nodes(vec![node(ALICE, "Alice", NodeKind::Chat, None)]));
     let ts = chrono::Utc::now().timestamp() - 60;
-    let from_alice = |outgoing| Record::Msg(Msg { ts, conv: ALICE.into(), from: "Alice".into(), text: "hi".into(), outgoing, ack: None });
+    let from_alice = |outgoing| Record::Msg(Msg { ts, conv: ALICE.into(), from: "Alice".into(), text: "hi".into(), outgoing, ack: None, via: None });
     app.apply(FromRadio::Record(from_alice(true)));
     assert_eq!(app.nodes[0].heard, 0, "a message I sent proves nothing");
     app.apply(FromRadio::Record(from_alice(false)));
@@ -1458,7 +1484,7 @@ fn a_direct_message_dates_its_sender() {
 #[test]
 fn a_late_stamped_message_still_puts_its_chat_on_top() {
     let now = chrono::Utc::now().timestamp();
-    let at = |ts, conv: &str| Record::Msg(Msg { ts, conv: conv.into(), from: "x".into(), text: "t".into(), outgoing: false, ack: None });
+    let at = |ts, conv: &str| Record::Msg(Msg { ts, conv: conv.into(), from: "x".into(), text: "t".into(), outgoing: false, ack: None, via: None });
     // Bob's clock is a day late: his message arrives last but is stamped first.
     let app = App::new("x", vec![at(now - 60, ALICE), at(now - 86_400, "b0b0b0b0b0b0")]);
     let rows: Vec<String> = app.chats().into_iter().map(|r| r.conv).collect();
@@ -1504,7 +1530,7 @@ fn f_flips_a_favorite_without_dating_the_node() {
 #[test]
 fn the_receipt_of_my_message_dates_its_recipient() {
     let mut app = connected();
-    let sent = Msg { ts: 0, conv: ALICE.into(), from: "me".into(), text: "hi".into(), outgoing: true, ack: Some("01020304".into()) };
+    let sent = Msg { ts: 0, conv: ALICE.into(), from: "me".into(), text: "hi".into(), outgoing: true, ack: Some("01020304".into()), via: None };
     app.apply(FromRadio::Record(Record::Msg(sent)));
     let alice = app.nodes.iter().position(|n| n.prefix == ALICE).unwrap();
     assert_eq!(app.nodes[alice].heard, 0, "sending proves nothing");

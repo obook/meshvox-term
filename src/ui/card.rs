@@ -100,6 +100,15 @@ pub(super) fn node_lines<'a>(app: &App, node: &Node, theme: Theme) -> Vec<Line<'
             acked.map_or("-".into(), |m| format!("LAST {}", hhmm(m.ts))),
             text(theme),
         ));
+        let first_relays = app.first_relays(&node.name);
+        if !first_relays.is_empty() {
+            lines.push(Line::styled("-- FIRST RELAYS ----------", faint(theme)));
+            // The top 3: the card has more to show below.
+            for (relay, count) in first_relays.iter().take(3) {
+                let relay = ascii_safe(relay, app.ascii);
+                lines.push(Line::styled(format!("{count:>3}  {relay}"), text(theme)));
+            }
+        }
     }
     lines.push(Line::styled("-- PING ------------------", faint(theme)));
     match app.pings.get(&node.prefix) {

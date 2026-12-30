@@ -125,6 +125,8 @@ pub struct App {
     pub rewritten: HashMap<String, (u32, u32)>,
     /// The last advert my radio took this session: to the whole network or not, and when.
     pub advert: Option<(bool, i64)>,
+    /// The conversation names the relays of each channel message (key p in the Chats tab).
+    pub show_paths: bool,
     /// The radar sweep turns on the Hacker map (key s).
     pub sweep: bool,
     /// The pairing of a radio (key p in the Device tab), until it fails.
@@ -220,6 +222,7 @@ impl App {
             seen: HashMap::new(),
             rewritten: HashMap::new(),
             advert: None,
+            show_paths: false,
             sweep: false,
             pairing: None,
             pin: String::new(),
@@ -407,6 +410,39 @@ impl App {
 
     pub fn thread(&self) -> Vec<&Msg> {
         self.msgs.iter().filter(|m| m.conv == self.chat).collect()
+    }
+
+    /// The index of the repeater or room a path hash names; None when no node or several match,
+    /// as in MeshVox. Limit: only saved contacts count; with 1-byte hashes an unsaved relay
+    /// can pass for a saved one with the same first byte.
+    fn relay(&self, hash: &str) -> Option<usize> {
+        let mut relays = self.nodes.iter().enumerate().filter(|(_, n)| {
+            matches!(n.kind, NodeKind::Repeater | NodeKind::Room) && n.key.starts_with(hash)
+        });
+        match (relays.next(), relays.next()) {
+            (Some((i, _)), None) => Some(i),
+            _ => None,
+        }
+    }
+
+    /// The name of the relay a path hash stands for, or the hash itself.
+    pub fn relay_label(&self, hash: &str) -> String {
+        self.relay(hash).map_or_else(|| hash.into(), |i| self.nodes[i].name.clone())
+    }
+
+    /// The first relays of the channel messages from `sender`, and how many each took, most
+    /// first: they hear that person directly, so they tell roughly where they are. A channel
+    /// message only carries its sender's name: two people with the same name count as one.
+    pub fn first_relays(&self, sender: &str) -> Vec<(String, usize)> {
+        let mut counts: HashMap<String, usize> = HashMap::new();
+        for m in self.msgs.iter().filter(|m| !m.outgoing && m.from == sender) {
+            if let Some(first) = m.via.as_ref().and_then(|via| via.relays.first()) {
+                *counts.entry(self.relay_label(first)).or_default() += 1;
+            }
+        }
+        let mut relays: Vec<(String, usize)> = counts.into_iter().collect();
+        relays.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        relays
     }
 
     /// How far a message I sent went; None for someone else's, or one I cannot follow (a

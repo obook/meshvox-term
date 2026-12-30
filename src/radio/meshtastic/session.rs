@@ -373,6 +373,7 @@ impl Live {
                 text: text.into(),
                 outgoing: true,
                 ack,
+                via: None,
             })
         };
         match cmd {

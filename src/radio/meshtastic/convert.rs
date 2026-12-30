@@ -117,6 +117,7 @@ pub fn text_msg(p: &MeshPacket, text: &str, my_num: u32, names: &HashMap<u32, St
         text: text.into(),
         outgoing: false,
         ack: None,
+        via: None,
     }
 }
 

@@ -79,6 +79,8 @@ one step at a time.
   counters on the M1 card
 - [ ] Resend of a direct message: send to the M11 switched off, then read
   the attempts in the log (`no ack from ...: attempt 2`, then 3 by flood)
+- [ ] Relays of a channel message (`p` in the Chats tab): as many names as
+  hops, on a message received while connected
 - [ ] Ping of a distant repeater (64LONS-PERLIC timed out at 20 s): does
   the radio's suggested timeout give it enough time?
 
@@ -174,6 +176,15 @@ channel, contact, path and repeater items above follow it too.
 - [ ] Read their D-Bus client to BlueZ (`src/link/dbus.rs`, no btleplug):
   a way out of `vendor/` if meshcore-rs keeps its Bluetooth bugs (not
   checked)
+
+## From TiltoCore
+
+Ideas from [Tilto/TiltoCore](https://github.com/Tilto/TiltoCore) 1.12.8,
+read on 2026-12-30: a desktop client (Python) for MeshCore. Ideas only: its
+license, CC BY-NC-SA 4.0, does not allow its code or data files here.
+
+- [x] The way each channel message came: hops, SNR, relays by name
+- [x] The first relays of a person's channel messages, on their card
 
 ## Documentation and release
 

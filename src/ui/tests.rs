@@ -69,7 +69,7 @@ fn public(text: &str) -> Record {
         from: "Bob".into(),
         text: text.into(),
         outgoing: false,
-        ack: None,
+        ack: None, via: None,
     })
 }
 
@@ -81,7 +81,47 @@ fn sent(text: &str) -> Msg {
         text: text.into(),
         outgoing: true,
         ack: Some("01020304".into()),
+        via: None,
     }
+}
+
+/// "hello" from Bob on the public channel, relayed by a saved repeater then an unknown one.
+fn relayed_app() -> App {
+    use crate::history::Via;
+    let Record::Msg(hello) = public("hello") else { unreachable!() };
+    let via = Some(Via { hops: 2, relays: vec!["ab".into(), "cd".into()], snr: Some(5.5) });
+    let mut app = App::new("x", vec![Record::Msg(Msg { via, ..hello })]);
+    let node = |prefix: &str, name: &str, kind| Node {
+        prefix: prefix.into(),
+        key: prefix.into(),
+        name: name.into(),
+        kind,
+        ..Default::default()
+    };
+    app.apply(FromRadio::Nodes(vec![
+        node("ab1100000000", "Pier", NodeKind::Repeater),
+        node("0b0b00000000", "Bob", NodeKind::Chat),
+    ]));
+    app
+}
+
+#[test]
+fn a_channel_message_tells_the_way_it_came() {
+    let mut app = relayed_app();
+    assert!(below(&normal(&app), "Bob  2 hops, 5.5 dB ", "hello"), "{}", normal(&app));
+    assert!(below(&screen(&app), "<Bob>  [2 HOPS, 5.5 dB]", "hello"), "{}", screen(&app));
+    app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+    assert!(normal(&app).contains("Bob  2 hops, 5.5 dB: Pier > cd"), "{}", normal(&app));
+    app.key(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
+    assert!(!normal(&app).contains("Pier > cd"), "p again hides the relays");
+}
+
+#[test]
+fn the_card_of_a_person_shows_their_first_relays() {
+    let mut app = relayed_app();
+    app.key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
+    let s = normal(&app);
+    assert!(s.contains("FIRST RELAYS") && s.contains("  1  Pier"), "{s}");
 }
 
 #[test]
@@ -187,7 +227,7 @@ fn older_messages_are_reachable_by_scrolling() {
 #[test]
 fn a_sender_name_has_the_color_of_its_map_marker() {
     let app = App::new("x", vec![]);
-    let from = |from: &str, outgoing: bool| Msg { from: from.into(), outgoing, ack: None, ..sent("hi") };
+    let from = |from: &str, outgoing: bool| Msg { from: from.into(), outgoing, ack: None, via: None, ..sent("hi") };
     let name_fg = |msg: &Msg, theme| {
         let [head, _] = conversation::thread_line(&app, msg, "bbok", theme);
         let name = if msg.outgoing { "bbok" } else { msg.from.as_str() };
@@ -201,7 +241,7 @@ fn a_sender_name_has_the_color_of_its_map_marker() {
 
 #[test]
 fn my_messages_have_a_bar_on_the_left() {
-    let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, ..sent("hello") })]);
+    let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, via: None, ..sent("hello") })]);
     app.chat = "public".into();
     for s in [normal(&app), screen(&app)] {
         // Mine: the bar in the margin, on both lines. The other's: a blank margin.
@@ -212,7 +252,7 @@ fn my_messages_have_a_bar_on_the_left() {
 
 #[test]
 fn my_messages_lie_on_a_band() {
-    let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, ..sent("hello") })]);
+    let mut app = App::new("x", vec![public("bonjour"), Record::Msg(Msg { conv: "public".into(), ack: None, via: None, ..sent("hello") })]);
     app.chat = "public".into();
     for theme in [Theme::Normal, Theme::Hacker] {
         let dir = tempfile::tempdir().unwrap();
@@ -242,6 +282,7 @@ fn my_messages_lie_on_a_band() {
 fn status_of_a_long_message_stays_visible() {
     let long = Msg {
         ack: Some("01".into()),
+        via: None,
         ..sent(&"y".repeat(110))
     };
     let mut app = App::new(
@@ -760,6 +801,8 @@ fn the_map_tab_has_a_legend_under_the_card() {
 fn footer_lists_the_keys() {
     let mut app = App::new("x", vec![]);
     assert!(screen(&app).contains("[1-4] TABS"));
+    let s = normal(&app);
+    assert!(s.contains(" p via") && s.contains(" q quit"), "{s}");
     app.tab = Tab::Map;
     let s = normal(&app);
     assert!(s.contains(" +/- zoom") && s.contains(" [ ] node"), "{s}");
@@ -832,7 +875,7 @@ fn console_message_text_is_safe() {
         from: "Bob 🐱".into(),
         text: "hi 🐱".into(),
         outgoing: false,
-        ack: None,
+        ack: None, via: None,
     });
     let s = console(App::new("x", vec![msg]), Theme::Hacker);
     assert!(below(&s, "<Bob ?>", "hi ?"), "{s}");
@@ -1198,7 +1241,7 @@ fn a_header_opens_each_day_of_the_thread() {
     assert_eq!(day_label(today - chrono::Days::new(3), today), "Monday 2 November 2026");
 
     let now = chrono::Utc::now().timestamp();
-    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None });
+    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None, via: None });
     let mut app = App::new("x", vec![at(now - 86_400, "hier"), at(now - 86_400 + 1, "encore"), at(now, "maintenant")]);
     app.chat = "public".into();
     let s = normal(&app);
@@ -1211,7 +1254,7 @@ fn a_header_opens_each_day_of_the_thread() {
 #[test]
 fn a_late_stamped_message_does_not_bring_back_an_earlier_day() {
     let now = chrono::Utc::now().timestamp();
-    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None });
+    let at = |ts, text: &str| Record::Msg(Msg { ts, conv: "public".into(), from: "Bob".into(), text: text.into(), outgoing: false, ack: None, via: None });
     let mut app = App::new("x", vec![at(now - 60, "first"), at(now - 86_400, "late"), at(now, "last")]);
     app.chat = "public".into();
     let s = normal(&app);

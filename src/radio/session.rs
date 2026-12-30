@@ -5,22 +5,23 @@
 //! Author: O. Booklage
 //! Date: October 2026
 //! Licence: GPL-3.0
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::Path;
 use std::sync::mpsc::Sender;
 
 use futures::StreamExt;
 use meshcore_rs::commands::{CommandHandler, Destination};
-use meshcore_rs::events::{EventPayload, EventType, LogData};
+use meshcore_rs::events::{EventPayload, EventType, LogData, MeshCoreEvent};
 use meshcore_rs::PayloadType;
 use meshcore_rs::parsing::hex_encode;
 use meshcore_rs::MeshCore;
+use tokio::sync::broadcast::{self, error::TryRecvError};
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::convert::{
     change_frame, channel_conv, channel_index, channel_msg, channel_tag, contact_msg, group_text, relay_hashes, gps_from_vars, gps_switch_from_vars, lipo_percent, map_body, map_data,
     flood_scope_frame, hashtag_key, my_radio, region_from_frame, stats, CMD_GET_DEFAULT_REGION, CMD_GET_STATS,
-    MAP_UPLOAD_URL, STATS_PACKETS, STATS_RADIO,
+    via, MAP_UPLOAD_URL, STATS_PACKETS, STATS_RADIO,
 };
 use super::link::now;
 use super::ping::ping;
@@ -34,6 +35,44 @@ use crate::config::{CHECK_EVERY, CONTACTS_TIMEOUT};
 use crate::geo::{pos_from_micro, Pos};
 use crate::history::{self, Msg, Record, PUBLIC};
 
+/// The channel packets the radio heard lately, to tell the relays of a channel message. They
+/// have their own receiver: the radio reports a packet before it hands over the message in it,
+/// but the session's stream may not have reached that report when the message is fetched.
+struct HeardPackets {
+    events: broadcast::Receiver<MeshCoreEvent>,
+    packets: VecDeque<LogData>,
+}
+
+impl HeardPackets {
+    /// Packets kept: a message is fetched seconds after its packet.
+    const KEPT: usize = 64;
+
+    fn new(radio: &MeshCore) -> HeardPackets {
+        HeardPackets { events: radio.dispatcher().receiver(), packets: VecDeque::new() }
+    }
+
+    /// Take the reports that came since the last call, and give the packets kept.
+    fn latest(&mut self) -> &VecDeque<LogData> {
+        loop {
+            match self.events.try_recv() {
+                Ok(event) => {
+                    if let EventPayload::LogData(log) = event.payload {
+                        if matches!(&log.header, Some(h) if matches!(h.payload_type, PayloadType::GroupText)) {
+                            self.packets.push_back(log);
+                        }
+                    }
+                }
+                // Old events were dropped while no message came: the recent ones follow.
+                Err(TryRecvError::Lagged(_)) => {}
+                Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+            }
+        }
+        let excess = self.packets.len().saturating_sub(Self::KEPT);
+        self.packets.drain(..excess);
+        &self.packets
+    }
+}
+
 /// One connection. Ok(true): the link dropped; Ok(false): the UI is gone.
 pub(super) async fn session(
     radio: &MeshCore,
@@ -44,6 +83,7 @@ pub(super) async fn session(
 ) -> anyhow::Result<bool> {
     // Subscribe first, so no push is missed while starting.
     let mut events = radio.event_stream();
+    let mut packets = HeardPackets::new(radio);
     let (card, pos) = read_card(radio).await?;
     // A link lost between a channel's region and its message leaves that region in the
     // radio's RAM; a firmware that reads no default region has no region commands.
@@ -65,7 +105,8 @@ pub(super) async fn session(
     // A firmware older than v8 has no counters: asked once per connection, then left alone.
     let mut counters = read_stats(radio, tx).await;
     let mut names = contacts(radio, tx).await?;
-    drain(radio, history, tx, &names).await?;
+    // No secrets yet: these messages came before the app, their packets were not reported.
+    drain(radio, history, tx, &names, &HashMap::new(), &mut packets).await?;
     // Names and repeat counts are a comfort: a radio that does not give its channels still works.
     let mut secrets = channels(radio, tx).await.unwrap_or_else(|e| {
         tracing::info!("channels: {e}");
@@ -83,7 +124,9 @@ pub(super) async fn session(
             event = events.next() => {
                 let Some(event) = event else { return Ok(true) };
                 match event.event_type {
-                    EventType::MessagesWaiting => drain(radio, history, tx, &names).await?,
+                    EventType::MessagesWaiting => {
+                        drain(radio, history, tx, &names, &secrets, &mut packets).await?;
+                    }
                     EventType::Advertisement | EventType::NewContact | EventType::PathUpdate => {
                         contacts_stale = true;
                     }
@@ -190,7 +233,7 @@ pub(super) async fn session(
                     names = contacts(radio, tx).await?;
                 }
                 // A MessagesWaiting push lost while the loop was busy must not strand messages.
-                drain(radio, history, tx, &names).await?;
+                drain(radio, history, tx, &names, &secrets, &mut packets).await?;
             }
         }
     }
@@ -505,11 +548,13 @@ fn heard(
 
 /// Fetch every waiting message. The radio forgets a message once fetched, so each one is
 /// written to disk before the next fetch.
-pub(super) async fn drain(
+async fn drain(
     radio: &MeshCore,
     history: &Path,
     tx: &Sender<FromRadio>,
     names: &HashMap<String, String>,
+    secrets: &HashMap<u8, [u8; 16]>,
+    packets: &mut HeardPackets,
 ) -> anyhow::Result<()> {
     loop {
         let Some(event) = radio.commands().lock().await.get_msg().await? else {
@@ -517,7 +562,10 @@ pub(super) async fn drain(
         };
         let msg = match &event.payload {
             EventPayload::ContactMessage(m) => contact_msg(m, names),
-            EventPayload::ChannelMessage(m) => channel_msg(m),
+            EventPayload::ChannelMessage(m) => Msg {
+                via: via(m, secrets.get(&m.channel_idx), packets.latest()),
+                ..channel_msg(m)
+            },
             _ => continue,
         };
         save(history, tx, Record::Msg(msg))?;
@@ -559,6 +607,7 @@ pub(super) async fn send(
                 text: text.clone(),
                 outgoing: true,
                 ack: Some(hex_encode(&info.expected_ack)),
+                via: None,
             }
         }
         ToRadio::SendChannel { channel, text, region } => {
@@ -597,6 +646,7 @@ pub(super) async fn send(
                 text: text.clone(),
                 outgoing: true,
                 ack: Some(tag),
+                via: None,
             }
         }
         // Ping and Refresh: handled by the session loop; Pair: ends the session; Pin: only

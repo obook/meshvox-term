@@ -523,6 +523,47 @@ fn a_flood_packet_names_the_relays_it_came_through() {
 }
 
 #[test]
+fn a_channel_message_gets_its_relays_from_the_packet_heard() {
+    use crate::history::Via;
+    use meshcore_rs::events::{LogData, MeshPacketHeader};
+    use meshcore_rs::{PayloadType, RouteType};
+    let secret = [7; 16];
+    let packet = |text: &str, path: &[u8]| LogData {
+        snr: 5.5,
+        rssi: -90,
+        header: Some(MeshPacketHeader {
+            route_type: RouteType::Flood,
+            payload_type: PayloadType::GroupText,
+            payload_version: 0,
+            transport_code: None,
+            path_len: (path.len() / 2) as u8,
+            path_hash_size: 2,
+            path: path.to_vec(),
+        }),
+        advertisement: None,
+        payload: group_packet(&secret, 1_700_000_000, text),
+    };
+    let heard = [
+        packet("Bob: other", &[1, 1, 2, 2]),
+        // The same message by a shorter path: another copy.
+        packet("Alice: hi", &[3, 3]),
+        packet("Alice: hi", &[0xab, 0xcd, 0x01, 0x02]),
+    ];
+    // Two hops, 2-byte hashes (0x40).
+    let message = ChannelMessage { path_len: 0x42, snr: Some(5.5), ..channel("Alice: hi") };
+    let two_hops = |relays: &[&str]| {
+        Some(Via { hops: 2, relays: relays.iter().map(|r| r.to_string()).collect(), snr: Some(5.5) })
+    };
+    assert_eq!(via(&message, Some(&secret), &heard), two_hops(&["abcd", "0102"]));
+    assert_eq!(via(&message, Some(&secret), &[]), two_hops(&[]), "packet not reported");
+    assert_eq!(via(&message, None, &heard), two_hops(&[]), "channel secret not read");
+    let direct = ChannelMessage { path_len: 0x40, ..message.clone() };
+    assert_eq!(via(&direct, Some(&secret), &heard).map(|v| (v.hops, v.relays)), Some((0, vec![])));
+    let not_flooded = ChannelMessage { path_len: 0xFF, ..message };
+    assert_eq!(via(&not_flooded, Some(&secret), &heard), None);
+}
+
+#[test]
 fn a_path_discovery_answer_gives_the_hops_out() {
     use super::ping::path_answer;
     let prefix = [0xa4, 0xcb, 0x8f, 0xcb, 0xd9, 0x41];

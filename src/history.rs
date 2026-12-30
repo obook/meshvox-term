@@ -23,6 +23,18 @@ pub fn is_meshtastic(key: &str) -> bool {
     key.starts_with("mt:")
 }
 
+/// How a channel message reached my radio.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Via {
+    /// Repeaters it went through; 0: heard from its sender.
+    pub hops: u8,
+    /// Those repeaters, the first to relay it first, each by the start of its key in hex. Empty
+    /// when my radio did not report the packet (a message it kept while the app was away).
+    pub relays: Vec<String>,
+    /// Of the last hop, in dB.
+    pub snr: Option<f32>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Msg {
     /// Unix seconds.
@@ -33,6 +45,9 @@ pub struct Msg {
     pub outgoing: bool,
     /// Expected ack tag in hex, for a direct message we sent.
     pub ack: Option<String>,
+    /// Only for a channel message received (MeshCore); absent from older history lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<Via>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -182,6 +197,7 @@ mod tests {
             text: text.into(),
             outgoing: false,
             ack: None,
+            via: None,
         })
     }
 
@@ -200,6 +216,21 @@ mod tests {
             append(&path, r).unwrap();
         }
         assert_eq!(load(&path).unwrap(), records);
+    }
+
+    #[test]
+    fn the_way_a_message_came_is_kept_and_older_lines_still_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("history.jsonl");
+        let old = r#"{"kind":"msg","ts":0,"conv":"public","from":"Bob","text":"old","outgoing":false,"ack":null}"#;
+        std::fs::write(&path, format!("{old}\n")).unwrap();
+        let Record::Msg(plain) = msg("new") else { unreachable!() };
+        let via = Some(Via { hops: 2, relays: vec!["ab".into(), "cd".into()], snr: Some(-7.25) });
+        let new = Record::Msg(Msg { via, ..plain });
+        append(&path, &new).unwrap();
+        let records = load(&path).unwrap();
+        assert!(matches!(&records[0], Record::Msg(m) if m.text == "old" && m.via.is_none()));
+        assert_eq!(records[1..], [new]);
     }
 
     #[test]

@@ -59,6 +59,7 @@ impl App {
             (Tab::Chats, KeyCode::Char('n')) => self.start_channel(),
             (Tab::Chats, KeyCode::Char('d') | KeyCode::Delete) => self.ask_delete(),
             (Tab::Chats, KeyCode::Char('r')) => self.start_region(),
+            (Tab::Chats, KeyCode::Char('p')) => self.show_paths = !self.show_paths,
             (Tab::Contacts, KeyCode::Up) => self.select(self.selected.saturating_sub(1)),
             (Tab::Contacts, KeyCode::Down) => self.select(self.selected + 1),
             (Tab::Contacts, KeyCode::Enter) => self.write_to_selected(),

@@ -137,12 +137,14 @@ fn keys(app: &App) -> Vec<(&'static str, &'static str, &'static str)> {
             ("Esc", "leave input", "ABORT"),
             ("PgUp/PgDn", "scroll", "SCROLLBACK"),
         ],
+        // Short names: the whole line fits in 100 columns.
         (Tab::Chats, false) => vec![
-            (arrows, "chat", "CHANNEL"),
+            (arrows, "chat", "CHAT"),
             ("Enter", "write", "COMPOSE"),
-            ("PgUp/PgDn", "scroll", "SCROLLBACK"),
-            ("n", "new channel", "JOIN"),
+            ("PgUp/PgDn", "scroll", "SCROLL"),
+            ("n", "join", "JOIN"),
             ("r", "region", "SCOPE"),
+            ("p", "via", "VIA"),
             ("d", "delete", "PURGE"),
         ],
         (Tab::Contacts, _) if app.remove.is_some() => {

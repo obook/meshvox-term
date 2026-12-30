@@ -165,7 +165,9 @@ The screen has four tabs, as in the MeshVox Android app:
   radio), Contacts first; and the online, offline and total counts. The
   Map tab's card and its `[` and `]` keys follow the filtered list: pick
   Repeaters to ping a repeater. The favorites are the
-  ones set on the radio, with `f` or from the MeshVox app
+  ones set on the radio, with `f` or from the MeshVox app. A person's card
+  counts the first relays of their channel messages (MeshCore): these
+  repeaters hear them directly, so they are probably near
 - **3 Map**: the map and the selected node's card, with a legend of the
   map's marks and colors under it
 - **4 Device**: my radio's card, and the console that changes its settings
@@ -196,6 +198,10 @@ Keys:
   region`); Esc cancels. The chat list and the conversation title show
   each channel's region, the default one in gray. A radio that refuses the
   region does not send the message
+- `p` in the Chats tab: show or hide the relays of each channel message, in
+  order, after its hop count and SNR (MeshCore). A relay that is not a saved
+  repeater, or that several match, shows as the start of its key. A message
+  the radio kept while the program was not connected has no relays
 - `d` or Delete in the Chats tab: delete the open conversation, after `y`
   in the panel that asks (any other key keeps it). Its messages are erased
   from the history, and a MeshCore channel also leaves the radio. The

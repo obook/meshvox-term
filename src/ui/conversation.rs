@@ -14,7 +14,7 @@ use ratatui::Frame;
 use super::format::{ascii_safe, day_label, edit_line, local};
 use super::{faint, panel, strong, text, Theme, CYAN};
 use crate::app::{App, Delivery};
-use crate::history::Msg;
+use crate::history::{Msg, Via};
 use crate::tiles::name_color;
 
 /// My handle in the thread: my radio's node name. Not the link's name, which is the serial
@@ -29,8 +29,32 @@ fn sender_color(name: &str) -> Color {
     Color::Rgb(r, g, b)
 }
 
-/// One message of the thread on two lines: time and sender, then the text with how far a
-/// message I sent went: one tick when sent, two when received or repeated (with the count),
+/// How a channel message came: "2 hops, 5.5 dB", then its relays in order when key p asks.
+fn via_label(app: &App, via: &Via, theme: Theme) -> String {
+    let mut label = match via.hops {
+        0 => "direct".to_string(),
+        1 => "1 hop".to_string(),
+        n => format!("{n} hops"),
+    };
+    if theme == Theme::Hacker {
+        label = label.to_uppercase();
+    }
+    if let Some(snr) = via.snr {
+        label.push_str(&format!(", {snr:.1} dB"));
+    }
+    if app.show_paths && !via.relays.is_empty() {
+        let relays: Vec<String> = via.relays.iter().map(|hash| app.relay_label(hash)).collect();
+        label.push_str(&format!(": {}", relays.join(" > ")));
+    }
+    let label = ascii_safe(&label, app.ascii);
+    match theme {
+        Theme::Normal => label.into_owned(),
+        Theme::Hacker => format!("[{label}]"),
+    }
+}
+
+/// One message of the thread on two lines: time, sender and the way a channel message came,
+/// then the text with how far a message I sent went: one tick when sent, two when received or repeated (with the count),
 /// as in MeshVox. A bar in the left margin marks my messages.
 pub(super) fn thread_line<'a>(app: &App, msg: &'a Msg, me: &str, theme: Theme) -> [Line<'a>; 2] {
     // The day is in the header above: the time of day only.
@@ -59,6 +83,9 @@ pub(super) fn thread_line<'a>(app: &App, msg: &'a Msg, me: &str, theme: Theme) -
             Line::from(vec![Span::styled("> ", faint(theme)), Span::styled(body, text(theme))]),
         ),
     };
+    if let Some(via) = &msg.via {
+        head.push_span(Span::styled(format!("  {}", via_label(app, via, theme)), faint(theme)));
+    }
     if let Some(status) = app.status(msg) {
         let tick = if app.ascii { "v" } else { "\u{2713}" };
         let tag = match (theme, status) {
